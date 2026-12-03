@@ -6253,6 +6253,8 @@ function Library:MakeWindow(Configs)
 			local DragStartX, DragStartY, DragStartCenter
 			local Dragged, Scrolled = false, false
 			local SuppressActivation, ActivationToken = false, 0
+			local RowInput, RowStartX, RowStartY
+			local RowEndConnection
 			local PositionTween, TransparencyTween
 			local FinishDrag
 			local Button, LabelFunc = ButtonFrame(ElementParent, TName, TDesc, UDim2.new(1, -38))
@@ -6417,9 +6419,36 @@ function Library:MakeWindow(Configs)
 				end)
 			end)
 
+			-- Handle pointer clicks on the row explicitly. A nested keybind button can
+			-- consume the row's Activated event, while the knob has its own drag handler.
+			Button.InputBegan:Connect(function(Input)
+				local InputType = Input.UserInputType
+				if InputType ~= Enum.UserInputType.MouseButton1 and InputType ~= Enum.UserInputType.Touch then return end
+				if Destroyed or RowInput or DragInput or not Button.Interactable
+					or (Binding and (Binding.Waiting or Binding:ContainsInput(Input))) then return end
+				local Point, Position, Size = Input.Position, Toggle.AbsolutePosition, Toggle.AbsoluteSize
+				if Point.X >= Position.X and Point.X <= Position.X + Size.X
+					and Point.Y >= Position.Y and Point.Y <= Position.Y + Size.Y then return end
+				RowInput, RowStartX, RowStartY = Input, Point.X, Point.Y
+			end)
+
+			RowEndConnection = UserInputService.InputEnded:Connect(function(Input)
+				if Input ~= RowInput then return end
+				RowInput = nil
+				if Destroyed or SuppressActivation or DragInput or not Button.Interactable
+					or (Binding and (Binding.Waiting or Binding:ContainsInput(Input))) then return end
+				local Point, Position, Size = Input.Position, Button.AbsolutePosition, Button.AbsoluteSize
+				if Point.X < Position.X or Point.X > Position.X + Size.X
+					or Point.Y < Position.Y or Point.Y > Position.Y + Size.Y
+					or math.abs(Point.X - RowStartX) > 10 or math.abs(Point.Y - RowStartY) > 10 then return end
+				if SetToggle(not Default) then PlayUISound() end
+			end)
+
 			Button.Activated:Connect(function(Input)
+				if Input and (Input.UserInputType == Enum.UserInputType.MouseButton1
+					or Input.UserInputType == Enum.UserInputType.Touch) then return end
 				if Destroyed or SuppressActivation or DragInput or not Button.Interactable then return end
-				if Binding and (Binding.Waiting or Binding:ContainsInput(Input)) then return end
+				if Binding and Binding.Waiting then return end
 				if SetToggle(not Default) then PlayUISound() end
 			end)
 
@@ -6427,6 +6456,7 @@ function Library:MakeWindow(Configs)
 			function ToggleControl:Destroy()
 				if Destroyed then return end
 				if FinishDrag then FinishDrag(false) end
+				if RowEndConnection then RowEndConnection:Disconnect() end
 				if Binding then Binding:Destroy() end
 				Destroyed = true
 				Button:Destroy()
@@ -6495,6 +6525,7 @@ function Library:MakeWindow(Configs)
 			end
 			Button.Destroying:Connect(function()
 				if FinishDrag then FinishDrag(false) end
+				if RowEndConnection then RowEndConnection:Disconnect() end
 				Destroyed = true
 				if Binding then Binding:Destroy() end
 			end)
