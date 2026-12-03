@@ -22,29 +22,7 @@ end
 
 --// Functions
 
-local function BuildBaseUrl(Config)
-    if type(Config) ~= "table" or type(Config.Repository) ~= "table" then
-        return nil
-    end
-
-    local Repository = Config.Repository
-    local Author = Repository.Author
-    local Name = Repository.RepositoryName
-    local Branch = Repository.Branch
-
-    if Author == nil or Name == nil or Branch == nil then
-        return nil
-    end
-
-    return ("https://raw.githubusercontent.com/%s/%s/refs/heads/%s/"):format(
-        tostring(Author),
-        tostring(Name),
-        tostring(Branch)
-    )
-end
-
-local BASE_URL = type(InjectedBaseUrl) == "string" and InjectedBaseUrl or BuildBaseUrl(InjectedConfig)
-assert(BASE_URL, "Repository configuration is required.")
+local BASE_URL = assert(type(InjectedBaseUrl) == "string" and InjectedBaseUrl, "Bootstrap base URL is required.")
 assert(type(Modules) == "table" and type(Modules.Load) == "function", "Module initializer is required.")
 local Executor = assert(Modules:Load("Core/Modules/Hub/Executor/script.lua"), "Executor references could not be loaded.")
 local GetGlobal = Executor.Get
@@ -304,7 +282,7 @@ function Main:GetConfig(Name)
     return ResolveConfig(Configs[Lower(tostring(Name))], self:GetLanguage(), Name)
 end
 
-function Main:GetGenv()
+function Main:GetSharedState()
     local Title = tostring(Configs.title or "Hub")
     if type(shared[Title]) ~= "table" then
         local Previous
@@ -318,6 +296,7 @@ function Main:GetGenv()
     end
     return shared[Title]
 end
+Main.GetGenv = Main.GetSharedState
 
 function Main:GetExecutorGlobal(Name)
     return GetGlobal(Name)
@@ -330,7 +309,7 @@ end
 --// Runtime
 
 local function GetRuntime(Self)
-    local Genv = Self:GetGenv()
+    local Genv = Self:GetSharedState()
     Genv.Runtime = Genv.Runtime or {}
     return Genv.Runtime
 end

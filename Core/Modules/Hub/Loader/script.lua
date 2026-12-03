@@ -209,7 +209,7 @@ function Loader:Run(Context, RawConfig)
 
     local Hub = Context.Hub
     RuntimeHub = Hub
-    local Genv = Context.Genv or Hub:GetGenv()
+    local Genv = Context.Genv or Hub:GetSharedState()
     local LibraryConfig = assert(Hub:GetConfig("Library"), "Config.Library is required.")
     local FallbackViewportSize = assert(LibraryConfig.FallbackViewportSize,
         "Config.Library.FallbackViewportSize is required.")

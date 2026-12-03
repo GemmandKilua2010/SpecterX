@@ -19,6 +19,7 @@ SpecterX é um script hub cliente carregado por `base.lua`. O bootstrap baixa `C
 ## Estado e arquivos do executor
 
 O hub mantém sua sessão em `shared.SpecterX`; a API corrente também fica em `shared.SpecterX.API`. O `Base` retornado por `base.lua` continua sendo a interface principal. Funções globais legadas podem ser ativadas por `Runtime.ExposeGlobals` em `Core/config.lua`.
+`Hub:GetSharedState()` acessa esse estado; `GetGenv()` permanece como alias para compatibilidade.
 
 `shared` é usado para o estado entre execuções, não como substituto do carregador de módulos. No Roblox ele tem a mesma finalidade de `_G`; o cache local do inicializador evita downloads e compilações repetidos durante o bootstrap.
 

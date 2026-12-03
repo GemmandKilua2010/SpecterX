@@ -28,7 +28,7 @@ local Hub = assert(Modules:Load("Core/Modules/Hub/script.lua", nil, nil, ConfigD
 
 --// Global
 
-local Genv = Hub:GetGenv()
+local Genv = Hub:GetSharedState()
 Genv.State = Genv.State or {}
 
 local function FormatKickReason(Reason)

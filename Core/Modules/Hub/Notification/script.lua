@@ -227,8 +227,8 @@ local function hubThemeColor(Palette)
 end
 local runtime = {}
 
-if type(Hub) == "table" and type(Hub.GetGenv) == "function" then
-    local Genv = Hub:GetGenv()
+if type(Hub) == "table" and type(Hub.GetSharedState) == "function" then
+    local Genv = Hub:GetSharedState()
     Genv.Runtime = Genv.Runtime or {}
     Genv.Runtime.Notification = Genv.Runtime.Notification or {}
     runtime = Genv.Runtime.Notification

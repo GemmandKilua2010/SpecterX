@@ -937,8 +937,8 @@ end
 
 local Runtime = {}
 
-if type(Hub) == "table" and type(Hub.GetGenv) == "function" then
-    local Genv = Hub:GetGenv()
+if type(Hub) == "table" and type(Hub.GetSharedState) == "function" then
+    local Genv = Hub:GetSharedState()
     Genv.Runtime = Genv.Runtime or {}
     Genv.Runtime.Library = Genv.Runtime.Library or {}
     Runtime = Genv.Runtime.Library
