@@ -229,6 +229,8 @@ local SettingsPath = SettingsFolder .. "/" .. SettingsFile
 local LegacySettingsPath = SettingsFolder == "Core/Library" and ("Library/" .. SettingsFile) or nil
 local DropdownFavoritesPath = "Core/Library/Dropdown/favorites.json"
 local LegacyDropdownFavoritesPath = "Library/Dropdown/favorites.json"
+local ToggleKeybindsPath = "Core/Library/Toggle/keybinds.json"
+local LegacyToggleKeybindsPath = "Library/Toggle/keybinds.json"
 local DefaultKeybind = assert(GetKeyCode(LibraryConfig.Keybind), "Config.Library.Keybind is invalid.").Name
 local DefaultTransparency = math.clamp(ConfigNumber(LibraryConfig, "Transparency"), 0, 100)
 local DefaultMinimizedWidth = math.clamp(ConfigNumber(LibraryConfig, "MinimizedWidth"), 160, 320)
@@ -370,7 +372,6 @@ local AnimationDialogFade = math.max(0, ConfigNumber(AnimationConfig, "DialogFad
 Library.Save.UISize = {DefaultWidth, DefaultHeight}
 Library.Save.TabSize = DefaultTabSize
 Library.Save.Keybind = DefaultKeybind
-Library.Save.ControlKeybinds = {}
 Library.Save.KeybindIcon = Library._KeybindSettings.DefaultIcon
 Library.Save.KeybindWidth = Library._KeybindSettings.DefaultWidth
 Library.Save.KeybindHighlight = Library._KeybindSettings.DefaultHighlight
@@ -443,6 +444,25 @@ function JsonFiles.Write(Path, Data)
     local Success, Encoded = pcall(HttpService.JSONEncode, HttpService, Data)
     if not Success then return false end
     return Hub:CreateFile(Path, Encoded) == true, Encoded
+end
+
+local ToggleKeybinds = {}
+local function ReadToggleKeybinds(Data)
+    if type(Data) ~= "table" then return end
+    for Id, Key in pairs(Data) do
+        if type(Id) == "string" and Id ~= "" and ToggleKeybinds[Id] == nil then
+            local Resolved = GetKeyCode(Key)
+            if Resolved and Resolved ~= Enum.KeyCode.Unknown then
+                ToggleKeybinds[Id] = Resolved.Name
+            elseif Key == "None" then
+                ToggleKeybinds[Id] = "None"
+            end
+        end
+    end
+end
+
+local function SaveToggleKeybinds()
+    return JsonFiles.Write(ToggleKeybindsPath, ToggleKeybinds)
 end
 
 local DropdownFavorites, SaveDropdownFavorites, SetProps, InsertTheme, Create do
@@ -650,6 +670,7 @@ local SetChildren do
 		return new
 	end
 	
+    local LegacyToggleKeybinds, LegacySettingsData
     local function LoadSettings()
         local Decode = JsonFiles.Read(SettingsPath)
         if not Decode and LegacySettingsPath then
@@ -659,6 +680,10 @@ local SetChildren do
             end
         end
         if not Decode then return end
+        LegacySettingsData = Decode
+        if type(Decode.ControlKeybinds) == "table" then
+            LegacyToggleKeybinds = Decode.ControlKeybinds
+        end
         table.clear(LoadedSettingKeys)
 
         local function Accept(Key, Value)
@@ -720,20 +745,6 @@ local SetChildren do
         end
         local KeyCode = GetKeyCode(Decode.Keybind)
         if KeyCode then Accept("Keybind", KeyCode.Name) end
-        if type(Decode.ControlKeybinds) == "table" then
-            local ControlKeybinds = {}
-            for Id, Key in pairs(Decode.ControlKeybinds) do
-                if type(Id) == "string" and Id ~= "" then
-                    local Resolved = GetKeyCode(Key)
-                    if Resolved and Resolved ~= Enum.KeyCode.Unknown then
-                        ControlKeybinds[Id] = Resolved.Name
-                    elseif Key == "None" then
-                        ControlKeybinds[Id] = "None"
-                    end
-                end
-            end
-            Accept("ControlKeybinds", ControlKeybinds)
-        end
         for _, Key in ipairs({"BackgroundImage", "SoundId"}) do
             if Decode[Key] ~= nil then
                 local Id = NormalizeAssetId(Decode[Key])
@@ -759,6 +770,22 @@ local SetChildren do
     Library.DefaultSettings = table.clone(Library.Save)
 
 	pcall(LoadSettings)
+    local SettingsCleaned = false
+    local SavedToggleKeybinds = JsonFiles.Read(ToggleKeybindsPath)
+    if not SavedToggleKeybinds then
+        SavedToggleKeybinds = JsonFiles.Read(LegacyToggleKeybindsPath)
+    end
+    ReadToggleKeybinds(SavedToggleKeybinds)
+    ReadToggleKeybinds(LegacyToggleKeybinds)
+    if LegacyToggleKeybinds then
+        local Migrated = SaveToggleKeybinds()
+        if Migrated then
+            LegacySettingsData.ControlKeybinds = nil
+            SettingsCleaned = true
+        end
+    elseif not SavedToggleKeybinds then
+        task.defer(SaveToggleKeybinds)
+    end
     local SavedFavorites = JsonFiles.Read(DropdownFavoritesPath)
     if not SavedFavorites then
         SavedFavorites = JsonFiles.Read(LegacyDropdownFavoritesPath)
@@ -768,9 +795,17 @@ local SetChildren do
     else
         ReadDropdownFavorites(LegacyDropdownFavorites)
     end
-    if not SavedFavorites or SavedFavorites.Version ~= 2 then
+    local FavoritesSaved = SavedFavorites ~= nil
+    if LegacyDropdownFavorites and not FavoritesSaved then
+        FavoritesSaved = SaveDropdownFavorites()
+    elseif not SavedFavorites or SavedFavorites.Version ~= 2 then
         task.defer(SaveDropdownFavorites)
     end
+    if LegacyDropdownFavorites and FavoritesSaved then
+        LegacySettingsData.DropdownFavorites = nil
+        SettingsCleaned = true
+    end
+    if SettingsCleaned then JsonFiles.Write(SettingsPath, LegacySettingsData) end
     EnsureSoundPreset(Library.Save.SoundId)
 	Draggable = Library.Save.Draggable ~= false
 	Resizable = Library.Save.Resizable ~= false
@@ -6503,7 +6538,7 @@ function Library:MakeWindow(Configs)
 				end
 			end)
 			if HasKeybind then
-				local SavedKey = Library.Save.ControlKeybinds[KeybindSaveId]
+				local SavedKey = ToggleKeybinds[KeybindSaveId]
 				Binding = CreateKeybindControl(ToggleControl, Button, LabelFunc, Configs, {
 					RightOffset = 51,
 					MaxWidth = 120,
@@ -6512,8 +6547,8 @@ function Library:MakeWindow(Configs)
 					IsActive = function() return Default == true end,
 					OnChanged = Configs.OnKeybindChanged,
 					OnKeyChanged = function(Key)
-						Library.Save.ControlKeybinds[KeybindSaveId] = Key and Key.Name or "None"
-						QueueSettingsSave()
+						ToggleKeybinds[KeybindSaveId] = Key and Key.Name or "None"
+						SaveToggleKeybinds()
 					end,
 					OnTriggered = function()
 						if SetToggle(not Default) then PlayUISound() end
