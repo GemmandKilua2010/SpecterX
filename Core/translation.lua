@@ -1,4 +1,6 @@
-local Translation = {
+--!strict
+
+local Translation: {[string]: {[string]: string}} = {
     BR = {
         ["Continue"] = "Continuar",
         ["Continuar"] = "Continuar",

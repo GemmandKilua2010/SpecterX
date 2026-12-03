@@ -2,7 +2,6 @@
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
-local ScriptEnvironment = getfenv()
 
 --// Bootstrap
 
@@ -21,10 +20,11 @@ local BaseUrl = ("https://raw.githubusercontent.com/%s/%s/refs/heads/%s/"):forma
     RepositoryBranch
 )
 
---// Hub
+--// Modules and hub
 
-local HubChunk = assert(loadstring(game:HttpGet(BaseUrl .. "Core/Modules/Hub/script.lua?sx=" .. HttpService:GenerateGUID(false))))
-local Hub = HubChunk(ConfigData, BaseUrl)
+local ModulesChunk = assert(loadstring(game:HttpGet(BaseUrl .. "Core/Modules/init.lua?sx=" .. HttpService:GenerateGUID(false))))
+local Modules = ModulesChunk()(BaseUrl, ConfigData.Runtime)
+local Hub = assert(Modules:Load("Core/Modules/Hub/script.lua", nil, nil, ConfigData, BaseUrl, Modules), "Hub could not be loaded.")
 
 --// Global
 
@@ -417,16 +417,17 @@ local function Cleanup()
     if Genv.State.Base == Base then
         Genv.State.Base = nil
     end
+    if Genv.API == Base then
+        Genv.API = nil
+    end
     if Genv.State.Window == Lib.Window then
         Genv.State.Window = nil
     end
+    Modules:Clear()
 end
 
 function Base:Destroy()
-    Cleanup()
-    if typeof(Lib.Window) == "Instance" and Lib.Window.Parent then
-        pcall(Lib.Window.Destroy, Lib.Window)
-    end
+    Lib:DestroyGui()
 end
 
 Lib._BeforeClose = Cleanup
@@ -887,54 +888,49 @@ end
 
 --// Global developer API
 
-local GlobalEnvironments = {ScriptEnvironment}
-local GetGlobalEnvironment = ScriptEnvironment.getgenv
-if type(GetGlobalEnvironment) == "function" then
-    local Success, Environment = pcall(GetGlobalEnvironment)
-    if Success and type(Environment) == "table" and Environment ~= ScriptEnvironment then
-        GlobalEnvironments[#GlobalEnvironments + 1] = Environment
-    end
-end
-
-for Name, Method in pairs(Base) do
-    if type(Method) == "function" then
-        local BoundMethod = Method
-        local Wrapper = function(...)
-            if ... == Base then
-                return BoundMethod(Base, select(2, ...))
+if type(ConfigData.Runtime) == "table" and ConfigData.Runtime.ExposeGlobals == true then
+    local GlobalEnvironments = Hub:GetExecutorEnvironments()
+    for Name, Method in pairs(Base) do
+        if type(Method) == "function" then
+            local BoundMethod = Method
+            local Wrapper = function(...)
+                if ... == Base then
+                    return BoundMethod(Base, select(2, ...))
+                end
+                return BoundMethod(Base, ...)
             end
-            return BoundMethod(Base, ...)
-        end
 
-        local Previous = {}
-        for Index, Environment in ipairs(GlobalEnvironments) do
-            local Success, Value = pcall(function()
-                return Environment[Name]
-            end)
-            if Success then
-                Previous[Index] = Value
+            local Previous = {}
+            for Index, Environment in ipairs(GlobalEnvironments) do
+                local Success, Value = pcall(function()
+                    return Environment[Name]
+                end)
+                if Success then
+                    Previous[Index] = Value
+                end
             end
-        end
-        local Entry = {
-            Name = Name,
-            Wrapper = Wrapper,
-            Previous = Previous,
-            Environments = GlobalEnvironments,
-        }
+            local Entry = {
+                Name = Name,
+                Wrapper = Wrapper,
+                Previous = Previous,
+                Environments = GlobalEnvironments,
+            }
 
-        for _, Environment in ipairs(GlobalEnvironments) do
-            pcall(function()
-                Environment[Name] = Wrapper
-            end)
-        end
+            for _, Environment in ipairs(GlobalEnvironments) do
+                pcall(function()
+                    Environment[Name] = Wrapper
+                end)
+            end
 
-        PublishedGlobals[#PublishedGlobals + 1] = Entry
+            PublishedGlobals[#PublishedGlobals + 1] = Entry
+        end
     end
 end
 
 --// Finish
 
 Genv.State.Base = Base
+Genv.API = Base
 
 local GameInfo = Hub:GetGameInfo()
 local GameScript = GameInfo and GameInfo.Loadstring
@@ -942,6 +938,9 @@ local GameScript = GameInfo and GameInfo.Loadstring
 if type(GameScript) == "string" and GameScript:match("%S") and GameScript:lower() ~= "none" then
     Load(GameScript, nil, nil, Base)
 end
+
+-- The large library source is no longer needed after startup.
+Modules:Clear()
 
 if Loader then
     Loader:Finish()

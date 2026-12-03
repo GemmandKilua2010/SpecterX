@@ -1,4 +1,7 @@
-local Games = {
+--!strict
+
+type GameEntry = {Name: string, Places: {number}, Loadstring: string}
+local Games: {[number]: GameEntry} = {
     [4777817887] = {
         Name = "Blade Ball",
         Places = {

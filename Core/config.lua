@@ -9,7 +9,7 @@ local Config = {
     --// Version and update checks
     Version = {
         -- Latest released version. Bump Current for each public release.
-        Current = "1.3.3",
+        Current = "1.4.0",
         -- Warn only when the loaded library is older than Current.
         WarnWhenOutdated = true
     },
@@ -39,6 +39,12 @@ local Config = {
         Author = "GemmandKilua2010",
         RepositoryName = "SpecterX",
         Branch = "main"
+    },
+
+    Runtime = {
+        ModuleRetries = 3,
+        -- Legacy executor globals are available when explicitly enabled.
+        ExposeGlobals = false
     },
 
     --// Language

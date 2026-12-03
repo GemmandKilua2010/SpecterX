@@ -24,7 +24,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.3.3"
+		Version = "1.4.0"
 	},
 	Save = {},
 	Settings = {},
@@ -229,8 +229,6 @@ local SettingsPath = SettingsFolder .. "/" .. SettingsFile
 local LegacySettingsPath = SettingsFolder == "Core/Library" and ("Library/" .. SettingsFile) or nil
 local DropdownFavoritesPath = "Core/Library/Dropdown/favorites.json"
 local LegacyDropdownFavoritesPath = "Library/Dropdown/favorites.json"
-local ToggleKeybindsPath = "Core/Library/Toggle/keybinds.json"
-local LegacyToggleKeybindsPath = "Library/Toggle/keybinds.json"
 local DefaultKeybind = assert(GetKeyCode(LibraryConfig.Keybind), "Config.Library.Keybind is invalid.").Name
 local DefaultTransparency = math.clamp(ConfigNumber(LibraryConfig, "Transparency"), 0, 100)
 local DefaultMinimizedWidth = math.clamp(ConfigNumber(LibraryConfig, "MinimizedWidth"), 160, 320)
@@ -446,24 +444,7 @@ function JsonFiles.Write(Path, Data)
     return Hub:CreateFile(Path, Encoded) == true, Encoded
 end
 
-local ToggleKeybinds = {}
-local function ReadToggleKeybinds(Data)
-    if type(Data) ~= "table" then return end
-    for Id, Key in pairs(Data) do
-        if type(Id) == "string" and Id ~= "" and ToggleKeybinds[Id] == nil then
-            local Resolved = GetKeyCode(Key)
-            if Resolved and Resolved ~= Enum.KeyCode.Unknown then
-                ToggleKeybinds[Id] = Resolved.Name
-            elseif Key == "None" then
-                ToggleKeybinds[Id] = "None"
-            end
-        end
-    end
-end
-
-local function SaveToggleKeybinds()
-    return JsonFiles.Write(ToggleKeybindsPath, ToggleKeybinds)
-end
+local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/Toggle/script.lua", nil, nil, Hub), "Toggle keybind store could not be loaded.")
 
 local DropdownFavorites, SaveDropdownFavorites, SetProps, InsertTheme, Create do
 DropdownFavorites = {}
@@ -771,20 +752,12 @@ local SetChildren do
 
 	pcall(LoadSettings)
     local SettingsCleaned = false
-    local SavedToggleKeybinds = JsonFiles.Read(ToggleKeybindsPath)
-    if not SavedToggleKeybinds then
-        SavedToggleKeybinds = JsonFiles.Read(LegacyToggleKeybindsPath)
-    end
-    ReadToggleKeybinds(SavedToggleKeybinds)
-    ReadToggleKeybinds(LegacyToggleKeybinds)
     if LegacyToggleKeybinds then
-        local Migrated = SaveToggleKeybinds()
+        local Migrated = ToggleKeybindStore:ImportLegacy(LegacyToggleKeybinds)
         if Migrated then
             LegacySettingsData.ControlKeybinds = nil
             SettingsCleaned = true
         end
-    elseif not SavedToggleKeybinds then
-        task.defer(SaveToggleKeybinds)
     end
     local SavedFavorites = JsonFiles.Read(DropdownFavoritesPath)
     if not SavedFavorites then
@@ -996,7 +969,6 @@ Runtime.Dialog = nil
 Runtime.DialogOverlay = nil
 
 local RuntimeConnections = {}
-local ResponsiveWidth, ResponsiveHeight = table.unpack(Library.Save.UISize)
 
 local function TrackConnection(Connection)
     RuntimeConnections[#RuntimeConnections + 1] = Connection
@@ -1045,11 +1017,7 @@ local function GetTopbarButtonSize()
     return GetInputMode() == "Touch" and TouchTopbarButtonSize or DesktopTopbarButtonSize
 end
 
-local function CalculateScale(Width, Height)
-    return RequestedScale
-end
-
-UIScale = CalculateScale(ResponsiveWidth, ResponsiveHeight)
+UIScale = RequestedScale
 
 local ScreenScale = Create("UIScale", {
     Scale = UIScale
@@ -1068,6 +1036,13 @@ local ScreenGui = Create("ScreenGui", GuiContainer, {
 
 Runtime.Gui = ScreenGui
 Library.Window = ScreenGui
+
+function Library:DestroyGui()
+    if type(self._BeforeClose) == "function" then self._BeforeClose() end
+    if not ScreenGui.Parent then return false end
+    ScreenGui:Destroy()
+    return true
+end
 
 local LibraryResources = Create("Folder", ScreenGui, {Archivable = false})
 Library.Resources = LibraryResources
@@ -1096,47 +1071,12 @@ local function PlayUISound()
     end
 end
 
-local CameraConnection
-
-local function UpdateResponsiveScale()
-    local NewScale = CalculateScale(ResponsiveWidth, ResponsiveHeight)
-    if UIScale == NewScale then
-        return
-    end
-
-    UIScale = NewScale
-    ScreenScale.Scale = NewScale
-end
-
-local function BindCamera()
-    if CameraConnection then
-        CameraConnection:Disconnect()
-        CameraConnection = nil
-    end
-
-    local Camera = workspace.CurrentCamera
-    if Camera then
-        CameraConnection = Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateResponsiveScale)
-    end
-
-    UpdateResponsiveScale()
-end
-
-TrackConnection(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(BindCamera))
-TrackConnection(GuiService:GetPropertyChangedSignal("ViewportDisplaySize"):Connect(UpdateResponsiveScale))
-TrackConnection(UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(UpdateResponsiveScale))
-BindCamera()
-
 ScreenGui.Destroying:Connect(function()
     UISound:Destroy()
     if Library._BackgroundSettings then
         Library._BackgroundSettings.Generation += 1
         Library._BackgroundSettings.Sync = nil
         Library._BackgroundSettings.Owner = nil
-    end
-    if CameraConnection then
-        CameraConnection:Disconnect()
-        CameraConnection = nil
     end
 
     for _, Connection in ipairs(RuntimeConnections) do
@@ -3243,8 +3183,6 @@ function Library:MakeWindow(Configs)
 		QueueSettingsSave()
 	end
 
-	ResponsiveWidth, ResponsiveHeight = UISizeX, UISizeY
-	UpdateResponsiveScale()
 
     local MainFrame = InsertTheme(Create("ImageLabel", ScreenGui, {
         Size = UDim2.fromOffset(UISizeX, UISizeY),
@@ -3483,8 +3421,6 @@ function Library:MakeWindow(Configs)
 		Width = math.clamp(Width, MinWidth, MaxWidth)
 		Height = math.clamp(Height, MinHeight, MaxHeight)
 		MainFrame.Size = UDim2.fromOffset(Width, Height)
-		ResponsiveWidth, ResponsiveHeight = Width, Height
-		UpdateResponsiveScale()
 		SyncSettingsSlider(SettingsWindowWidth, Width)
 		SyncSettingsSlider(SettingsWindowHeight, Height)
 	end
@@ -3501,10 +3437,6 @@ function Library:MakeWindow(Configs)
 		local State = ResizeState
 		if not State then return end
 		ResizeState = nil
-		if State.Monitor then
-			State.Monitor:Disconnect()
-			UntrackConnection(State.Monitor)
-		end
 		if State.Mode == "Window" then
 			Library.Save.UISize = {MainFrame.Size.X.Offset, MainFrame.Size.Y.Offset}
 		else
@@ -3547,19 +3479,6 @@ function Library:MakeWindow(Configs)
 			Height = MainFrame.Size.Y.Offset,
 			TabWidth = MainScroll.Size.X.Offset + SidebarScrollInset
 		}
-		local State = ResizeState
-		State.Monitor = TrackConnection(game:GetService("RunService").RenderStepped:Connect(function()
-			if ResizeState ~= State then return end
-			if not CanResize(State) or Input.UserInputState == Enum.UserInputState.Cancel then
-				FinishResize()
-			elseif Input.UserInputState == Enum.UserInputState.End then
-				UpdateResize(State, Input.Position)
-				FinishResize()
-			elseif InputType == Enum.UserInputType.MouseButton1
-				and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-				FinishResize()
-			end
-		end))
 	end
 
 	TrackConnection(ControlSize1.InputBegan:Connect(function(Input)
@@ -3601,7 +3520,9 @@ function Library:MakeWindow(Configs)
 			return
 		end
 
-		if Input ~= State.Input then
+		if State.Input.UserInputType == Enum.UserInputType.Touch then
+			if Input ~= State.Input then return end
+		elseif Input.UserInputType ~= Enum.UserInputType.MouseButton1 then
 			return
 		end
 
@@ -4274,10 +4195,7 @@ function Library:MakeWindow(Configs)
 					Style = "Primary",
 					Callback = function()
 						if CloseCallback then CloseCallback() end
-						if type(Library._BeforeClose) == "function" then
-							Library._BeforeClose()
-						end
-						ScreenGui:Destroy()
+						Library:DestroyGui()
 					end
 				}
 			}
@@ -4297,8 +4215,6 @@ function Library:MakeWindow(Configs)
 			SubTitleLabel.Visible = true
 			ControlSize1.Visible = Resizable
 			ControlSize2.Visible = TabResizable
-			ResponsiveWidth, ResponsiveHeight = SaveSize.X.Offset, SaveSize.Y.Offset
-			UpdateResponsiveScale()
 			Minimized = false
 		else
 			MinimizeButton:SetIcon("maximize2")
@@ -4308,8 +4224,6 @@ function Library:MakeWindow(Configs)
 			SubTitleLabel.Visible = false
 			FrozenContentLayout = FreezeContentLayout()
 			CreateTween({MainFrame, "Size", UDim2.fromOffset(MinimizedWidth, TopBarHeight), AnimationWindow, true})
-			ResponsiveWidth, ResponsiveHeight = MinimizedWidth, TopBarHeight
-			UpdateResponsiveScale()
 			Minimized = true
 		end
 
@@ -4369,8 +4283,6 @@ function Library:MakeWindow(Configs)
 
 		if Minimized then
 			MainFrame.Size = UDim2.fromOffset(MinimizedWidth, TopBarHeight)
-			ResponsiveWidth, ResponsiveHeight = MinimizedWidth, TopBarHeight
-			UpdateResponsiveScale()
 		end
 
 		return true
@@ -6538,7 +6450,7 @@ function Library:MakeWindow(Configs)
 				end
 			end)
 			if HasKeybind then
-				local SavedKey = ToggleKeybinds[KeybindSaveId]
+				local SavedKey = ToggleKeybindStore:Get(KeybindSaveId)
 				Binding = CreateKeybindControl(ToggleControl, Button, LabelFunc, Configs, {
 					RightOffset = 51,
 					MaxWidth = 120,
@@ -6547,8 +6459,7 @@ function Library:MakeWindow(Configs)
 					IsActive = function() return Default == true end,
 					OnChanged = Configs.OnKeybindChanged,
 					OnKeyChanged = function(Key)
-						ToggleKeybinds[KeybindSaveId] = Key and Key.Name or "None"
-						SaveToggleKeybinds()
+						ToggleKeybindStore:Set(KeybindSaveId, Key and Key.Name or "None")
 					end,
 					OnTriggered = function()
 						if SetToggle(not Default) then PlayUISound() end
@@ -11309,6 +11220,7 @@ function Library:MakeWindow(Configs)
 			Option.Destroying:Connect(function()
 				FinishColorDrag(false)
 				StopPickerTweens()
+				StopIndicatorAnimation()
 				if PopupOverlay.Parent then PopupOverlay:Destroy() end
 			end)
 

@@ -3,21 +3,15 @@
 local Players = game:GetService("Players")
 local LocalizationService = game:GetService("LocalizationService")
 local CoreGui = game:GetService("CoreGui")
-local HttpService = game:GetService("HttpService")
 
 --// Context
 
-local InjectedConfig, InjectedBaseUrl = ...
+local InjectedConfig, InjectedBaseUrl, Modules = ...
 
 --// Variables
 
 local Lower = string.lower
 local Regions = setmetatable({}, {__mode = "k"})
-local ScriptEnvironment = getfenv()
-local RuntimeTitle = tostring(type(InjectedConfig) == "table" and InjectedConfig.Title or "Hub")
-local TranslateLoaded = function(Text)
-    return Text
-end
 
 local RNG = Random.new()
 local Chars = table.create(62)
@@ -51,39 +45,11 @@ end
 
 local BASE_URL = type(InjectedBaseUrl) == "string" and InjectedBaseUrl or BuildBaseUrl(InjectedConfig)
 assert(BASE_URL, "Repository configuration is required.")
-
+assert(type(Modules) == "table" and type(Modules.Load) == "function", "Module initializer is required.")
+local Executor = assert(Modules:Load("Core/Modules/Hub/Executor/script.lua"), "Executor references could not be loaded.")
+local GetGlobal = Executor.Get
 local function LoadRequire(Url, Base, Retries, ...)
-    Retries = Retries or 3
-
-    local Arguments = table.pack(...)
-    local LastError
-
-    for Attempt = 1, Retries do
-        local Success, Result = pcall(function()
-            local Address = type(Url) == "string" and Url:match("^https?://") and Url or (Base or BASE_URL) .. Url
-            if Address:match("^https?://raw%.githubusercontent%.com/") then
-                Address = Address .. (Address:find("?", 1, true) and "&" or "?") .. "sx=" .. HttpService:GenerateGUID(false)
-            end
-            local Source = game:HttpGet(Address)
-            local Chunk = assert(loadstring(Source))
-            return Chunk(table.unpack(Arguments, 1, Arguments.n))
-        end)
-
-        if Success then
-            return Result
-        end
-
-        LastError = Result
-
-        if Attempt < Retries then
-            task.wait(0.5 * Attempt)
-        end
-    end
-
-    warn(("[%s] %s"):format(RuntimeTitle, TranslateLoaded("Failed to load {Path}: {Error}", {
-        Path = Url,
-        Error = tostring(LastError)
-    })))
+    return Modules:Load(Url, Base, Retries, ...)
 end
 
 local function BuildLookup(Table)
@@ -124,23 +90,6 @@ local function NormalizePath(Path)
     Path = tostring(Path or ""):gsub("\\", "/")
     Path = Path:gsub("^/+", ""):gsub("/+$", "")
     return Path
-end
-
-local function GetGlobal(Name)
-    local Value = ScriptEnvironment[Name]
-    if Value ~= nil then
-        return Value
-    end
-
-    local GetGenv = ScriptEnvironment.getgenv
-    if type(GetGenv) == "function" then
-        local Success, Environment = pcall(GetGenv)
-        if Success and type(Environment) == "table" then
-            return Environment[Name]
-        end
-    end
-
-    return nil
 end
 
 local function GetWorkspaceRoot()
@@ -279,12 +228,6 @@ if type(Translation) ~= "table" then
     }
 end
 
-TranslateLoaded = function(Text, Values)
-    local LanguageConfig = type(InjectedConfig) == "table" and InjectedConfig.Language or nil
-    local Language = type(LanguageConfig) == "table" and tostring(LanguageConfig.Default or "US") or "US"
-    return Format(Translation:Translate(Text, Language), Values)
-end
-
 local DisplayConfigKeys = {
     title = true,
     subtitle = true,
@@ -362,22 +305,26 @@ function Main:GetConfig(Name)
 end
 
 function Main:GetGenv()
-    local GetGenv = GetGlobal("getgenv")
-    local Env = ScriptEnvironment
-
-    if type(GetGenv) == "function" then
-        local Success, Result = pcall(GetGenv)
-        if Success and type(Result) == "table" then
-            Env = Result
-        end
-    end
-
     local Title = tostring(Configs.title or "Hub")
-    -- Keep every hub's shared state inside one isolated table.
-    if type(Env[Title]) ~= "table" then
-        Env[Title] = {}
+    if type(shared[Title]) ~= "table" then
+        local Previous
+        for _, Environment in ipairs(Executor.Environments()) do
+            if type(Environment[Title]) == "table" then
+                Previous = Environment[Title]
+                break
+            end
+        end
+        shared[Title] = Previous or {}
     end
-    return Env[Title]
+    return shared[Title]
+end
+
+function Main:GetExecutorGlobal(Name)
+    return GetGlobal(Name)
+end
+
+function Main:GetExecutorEnvironments()
+    return Executor.Environments()
 end
 
 --// Runtime
@@ -817,7 +764,7 @@ function Main:SetClipboard(Text)
 end
 
 function Main:Compile(Source, ChunkName)
-    local Compiler = GetGlobal("loadstring") or ScriptEnvironment.loadstring
+    local Compiler = GetGlobal("loadstring") or loadstring
 
     if type(Compiler) ~= "function" then
         return nil, self:Translate("Code execution API is unavailable.")

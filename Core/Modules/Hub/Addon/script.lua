@@ -67,15 +67,7 @@ if not Created then
     return Addons
 end
 
-local Environment = getfenv()
-local ReadApi = Environment.readfile
-
-if type(ReadApi) ~= "function" and type(Environment.getgenv) == "function" then
-    local Success, Global = pcall(Environment.getgenv)
-    if Success and type(Global) == "table" then
-        ReadApi = Global.readfile
-    end
-end
+local ReadApi = Hub:GetExecutorGlobal("readfile")
 
 if type(ReadApi) ~= "function" then
     return Addons
