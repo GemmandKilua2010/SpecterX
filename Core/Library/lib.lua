@@ -425,26 +425,9 @@ local OrderedParents = setmetatable({}, {__mode = "k"})
 
 local LoadedSettingKeys = {}
 
-local JsonFiles = {}
-function JsonFiles.Read(Path)
-    if type(Hub) ~= "table" or type(Hub.ReadFile) ~= "function"
-        or type(Hub.FileExists) ~= "function" or not Hub:FileExists(Path) then
-        return nil
-    end
-    local Source = Hub:ReadFile(Path)
-    if type(Source) ~= "string" then return nil end
-    local Success, Decoded = pcall(HttpService.JSONDecode, HttpService, Source)
-    return Success and type(Decoded) == "table" and Decoded or nil
-end
+local JsonFiles = assert(Hub:LoadRequire("Core/Library/Storage/script.lua", nil, nil, Hub), "Library storage could not be loaded.")
 
-function JsonFiles.Write(Path, Data)
-    if type(Hub) ~= "table" or type(Hub.CreateFile) ~= "function" then return false end
-    local Success, Encoded = pcall(HttpService.JSONEncode, HttpService, Data)
-    if not Success then return false end
-    return Hub:CreateFile(Path, Encoded) == true, Encoded
-end
-
-local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/Toggle/script.lua", nil, nil, Hub), "Toggle keybind store could not be loaded.")
+local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/Toggle/script.lua", nil, nil, JsonFiles), "Toggle keybind store could not be loaded.")
 
 local DropdownFavorites, SaveDropdownFavorites, SetProps, InsertTheme, Create do
 DropdownFavorites = {}

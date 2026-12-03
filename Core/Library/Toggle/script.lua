@@ -1,8 +1,7 @@
 --!strict
 
 -- Runtime keybind data belongs to the toggle, not to interface settings.
-local HttpService = game:GetService("HttpService")
-local Hub = ... :: any
+local Storage = ...
 local PATH = "Core/Library/Toggle/keybinds.json"
 local LEGACY_PATH = "Library/Toggle/keybinds.json"
 
@@ -13,11 +12,7 @@ for _, key in ipairs(Enum.KeyCode:GetEnumItems()) do
 end
 
 local function read(path: string): {[string]: any}?
-    if not Hub:FileExists(path) then return nil end
-    local source = Hub:ReadFile(path)
-    if type(source) ~= "string" then return nil end
-    local ok, decoded = pcall(HttpService.JSONDecode, HttpService, source)
-    return if ok and type(decoded) == "table" then decoded else nil
+    return Storage.Read(path)
 end
 
 local function import(data: {[string]: any}): ()
@@ -29,8 +24,7 @@ local function import(data: {[string]: any}): ()
 end
 
 local function save(): boolean
-    local ok, encoded = pcall(HttpService.JSONEncode, HttpService, values)
-    return ok and Hub:CreateFile(PATH, encoded) == true
+    return Storage.Write(PATH, values)
 end
 
 local existing = read(PATH)

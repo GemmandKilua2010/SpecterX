@@ -12,6 +12,7 @@ SpecterX é um script hub cliente carregado por `base.lua`. O bootstrap baixa `C
 | `Core/Modules/Hub/script.lua` | Serviços, estado compartilhado e APIs do hub |
 | `Core/Modules/Hub/Executor/script.lua` | Acesso isolado a APIs fornecidas pelo executor |
 | `Core/Library/lib.lua` | GUI e controles da interface |
+| `Core/Library/Storage/script.lua` | Leitura e escrita de JSON no workspace do executor |
 | `Core/Library/Toggle/script.lua` | Persistência das keybinds dos toggles |
 | `Games/` | Registro e dados usados por jogos suportados |
 
