@@ -370,6 +370,7 @@ local AnimationDialogFade = math.max(0, ConfigNumber(AnimationConfig, "DialogFad
 Library.Save.UISize = {DefaultWidth, DefaultHeight}
 Library.Save.TabSize = DefaultTabSize
 Library.Save.Keybind = DefaultKeybind
+Library.Save.ControlKeybinds = {}
 Library.Save.KeybindIcon = Library._KeybindSettings.DefaultIcon
 Library.Save.KeybindWidth = Library._KeybindSettings.DefaultWidth
 Library.Save.KeybindHighlight = Library._KeybindSettings.DefaultHighlight
@@ -719,6 +720,20 @@ local SetChildren do
         end
         local KeyCode = GetKeyCode(Decode.Keybind)
         if KeyCode then Accept("Keybind", KeyCode.Name) end
+        if type(Decode.ControlKeybinds) == "table" then
+            local ControlKeybinds = {}
+            for Id, Key in pairs(Decode.ControlKeybinds) do
+                if type(Id) == "string" and Id ~= "" then
+                    local Resolved = GetKeyCode(Key)
+                    if Resolved and Resolved ~= Enum.KeyCode.Unknown then
+                        ControlKeybinds[Id] = Resolved.Name
+                    elseif Key == "None" then
+                        ControlKeybinds[Id] = "None"
+                    end
+                end
+            end
+            Accept("ControlKeybinds", ControlKeybinds)
+        end
         for _, Key in ipairs({"BackgroundImage", "SoundId"}) do
             if Decode[Key] ~= nil then
                 local Id = NormalizeAssetId(Decode[Key])
@@ -3687,6 +3702,7 @@ function Library:MakeWindow(Configs)
 	local FlagObjects = {}
 	local FlagObjectHolders = setmetatable({}, {__mode = "k"})
 	local KeybindRegistry = {}
+	local ControlKeybindIndex = 0
 	local CapturingKeybind
 	local CapturedKeys = {}
 	local WindowKeybindControl
@@ -3803,7 +3819,6 @@ function Library:MakeWindow(Configs)
 		end
 
 		function Binding:ContainsInput(Input)
-			if Input and Input == self.CaptureInput then return true end
 			if not Input or (Input.UserInputType ~= Enum.UserInputType.MouseButton1
 				and Input.UserInputType ~= Enum.UserInputType.Touch) then return false end
 			local Point, Position, Size = Input.Position, KeyButton.AbsolutePosition, KeyButton.AbsoluteSize
@@ -3856,8 +3871,11 @@ function Library:MakeWindow(Configs)
 				KeybindRegistry[Resolved][self] = true
 			end
 			self:Refresh()
-			if Changed and Notify and type(Options.OnChanged) == "function" then
-				Funcs:FireCallback({Options.OnChanged}, self.CurrentKey)
+			if Changed and Notify then
+				if Options.OnKeyChanged then Options.OnKeyChanged(self.CurrentKey) end
+				if type(Options.OnChanged) == "function" then
+					Funcs:FireCallback({Options.OnChanged}, self.CurrentKey)
+				end
 			end
 			return true
 		end
@@ -3873,11 +3891,8 @@ function Library:MakeWindow(Configs)
 			elseif Key == Enum.KeyCode.Backspace and Options.AllowNone then
 				self:SetWaiting(false)
 				self:SetKey(nil, true)
-			elseif self:SetKey(Key, false) then
+			elseif self:SetKey(Key, true) then
 				self:SetWaiting(false)
-				if type(Options.OnChanged) == "function" then
-					Funcs:FireCallback({Options.OnChanged}, self.CurrentKey)
-				end
 			end
 		end
 
@@ -3894,7 +3909,6 @@ function Library:MakeWindow(Configs)
 			if self.Destroyed then return end
 			self.Destroyed = true
 			self.Waiting = false
-			self.CaptureInput = nil
 			if CapturingKeybind == self then CapturingKeybind = nil end
 			UnregisterKey()
 			KeybindBindings[self] = nil
@@ -3947,7 +3961,6 @@ function Library:MakeWindow(Configs)
 					return
 				end
 				MouseCapturePending = Input.UserInputType == Enum.UserInputType.MouseButton1
-				Binding.CaptureInput = Input
 				Binding:SetWaiting(not Binding.Waiting)
 			end
 		end)
@@ -6246,6 +6259,15 @@ function Library:MakeWindow(Configs)
 			Default = Default == true
 			
 			local HasKeybind = Configs.Keybind ~= nil and Configs.Keybind ~= false and UserInputService.KeyboardEnabled
+			local KeybindSaveId
+			if HasKeybind then
+				ControlKeybindIndex += 1
+				local ExplicitId = type(Configs.KeybindSaveId) == "string" and Configs.KeybindSaveId ~= "" and Configs.KeybindSaveId
+				local FlagId = type(Flag) == "string" and Flag ~= "" and Flag
+				local Scope = "place:" .. tostring(game.PlaceId) .. ":toggle:"
+				KeybindSaveId = Scope .. (ExplicitId or (FlagId and "flag:" .. FlagId)
+					or ("order:" .. ControlKeybindIndex .. ":" .. tostring(TName)))
+			end
 			local Destroyed = false
 			local Binding
 			local ToggleControl = {}
@@ -6253,8 +6275,6 @@ function Library:MakeWindow(Configs)
 			local DragStartX, DragStartY, DragStartCenter
 			local Dragged, Scrolled = false, false
 			local SuppressActivation, ActivationToken = false, 0
-			local RowInput, RowStartX, RowStartY
-			local RowEndConnection
 			local PositionTween, TransparencyTween
 			local FinishDrag
 			local Button, LabelFunc = ButtonFrame(ElementParent, TName, TDesc, UDim2.new(1, -38))
@@ -6419,36 +6439,9 @@ function Library:MakeWindow(Configs)
 				end)
 			end)
 
-			-- Handle pointer clicks on the row explicitly. A nested keybind button can
-			-- consume the row's Activated event, while the knob has its own drag handler.
-			Button.InputBegan:Connect(function(Input)
-				local InputType = Input.UserInputType
-				if InputType ~= Enum.UserInputType.MouseButton1 and InputType ~= Enum.UserInputType.Touch then return end
-				if Destroyed or RowInput or DragInput or not Button.Interactable
-					or (Binding and (Binding.Waiting or Binding:ContainsInput(Input))) then return end
-				local Point, Position, Size = Input.Position, Toggle.AbsolutePosition, Toggle.AbsoluteSize
-				if Point.X >= Position.X and Point.X <= Position.X + Size.X
-					and Point.Y >= Position.Y and Point.Y <= Position.Y + Size.Y then return end
-				RowInput, RowStartX, RowStartY = Input, Point.X, Point.Y
-			end)
-
-			RowEndConnection = UserInputService.InputEnded:Connect(function(Input)
-				if Input ~= RowInput then return end
-				RowInput = nil
-				if Destroyed or SuppressActivation or DragInput or not Button.Interactable
-					or (Binding and (Binding.Waiting or Binding:ContainsInput(Input))) then return end
-				local Point, Position, Size = Input.Position, Button.AbsolutePosition, Button.AbsoluteSize
-				if Point.X < Position.X or Point.X > Position.X + Size.X
-					or Point.Y < Position.Y or Point.Y > Position.Y + Size.Y
-					or math.abs(Point.X - RowStartX) > 10 or math.abs(Point.Y - RowStartY) > 10 then return end
-				if SetToggle(not Default) then PlayUISound() end
-			end)
-
 			Button.Activated:Connect(function(Input)
-				if Input and (Input.UserInputType == Enum.UserInputType.MouseButton1
-					or Input.UserInputType == Enum.UserInputType.Touch) then return end
 				if Destroyed or SuppressActivation or DragInput or not Button.Interactable then return end
-				if Binding and Binding.Waiting then return end
+				if Binding and (Binding.Waiting or Binding:ContainsInput(Input)) then return end
 				if SetToggle(not Default) then PlayUISound() end
 			end)
 
@@ -6456,7 +6449,6 @@ function Library:MakeWindow(Configs)
 			function ToggleControl:Destroy()
 				if Destroyed then return end
 				if FinishDrag then FinishDrag(false) end
-				if RowEndConnection then RowEndConnection:Disconnect() end
 				if Binding then Binding:Destroy() end
 				Destroyed = true
 				Button:Destroy()
@@ -6511,13 +6503,18 @@ function Library:MakeWindow(Configs)
 				end
 			end)
 			if HasKeybind then
+				local SavedKey = Library.Save.ControlKeybinds[KeybindSaveId]
 				Binding = CreateKeybindControl(ToggleControl, Button, LabelFunc, Configs, {
 					RightOffset = 51,
 					MaxWidth = 120,
 					AllowNone = true,
-					InitialKey = Configs.Keybind,
+					InitialKey = SavedKey or Configs.Keybind,
 					IsActive = function() return Default == true end,
 					OnChanged = Configs.OnKeybindChanged,
+					OnKeyChanged = function(Key)
+						Library.Save.ControlKeybinds[KeybindSaveId] = Key and Key.Name or "None"
+						QueueSettingsSave()
+					end,
 					OnTriggered = function()
 						if SetToggle(not Default) then PlayUISound() end
 					end
@@ -6525,7 +6522,6 @@ function Library:MakeWindow(Configs)
 			end
 			Button.Destroying:Connect(function()
 				if FinishDrag then FinishDrag(false) end
-				if RowEndConnection then RowEndConnection:Disconnect() end
 				Destroyed = true
 				if Binding then Binding:Destroy() end
 			end)
