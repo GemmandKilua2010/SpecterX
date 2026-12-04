@@ -4,6 +4,7 @@
 --// Services
 
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local TextService = game:GetService("TextService")
@@ -25,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.1"
+		Version = "1.4.2"
 	},
 	Save = {},
 	Settings = {},
@@ -1161,7 +1162,9 @@ local function MakeDrag(Instance: GuiObject, Options: any)
     local MovementThreshold = Threshold
     local MoveContext
     local MovementConnection: RBXScriptConnection? = nil
+    local FrameConnection: RBXScriptConnection? = nil
     local StateConnection: RBXScriptConnection? = nil
+    local PendingMovement = false
 
     local function IsAvailable()
         if not ScreenGui.Enabled or not Instance.Parent or not Handle.Parent then return false end
@@ -1190,6 +1193,11 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             UntrackConnection(MovementConnection)
             MovementConnection = nil
         end
+        if FrameConnection then
+            FrameConnection:Disconnect()
+            UntrackConnection(FrameConnection)
+            FrameConnection = nil
+        end
         if StateConnection then
             StateConnection:Disconnect()
             UntrackConnection(StateConnection)
@@ -1201,6 +1209,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         LastPointer = nil
         GrabOffset = nil
         PassedThreshold = false
+        PendingMovement = false
         MoveContext = nil
         -- Persist once per gesture instead of allocating and queuing a save each frame.
         if RememberPosition and OnStop then
@@ -1268,6 +1277,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         GrabOffset = MoveTo and Input.UserInputType == Enum.UserInputType.MouseButton1
             and (Pointer - Instance.AbsolutePosition) or nil
         PassedThreshold = false
+        PendingMovement = false
         MovementThreshold = Input.UserInputType == Enum.UserInputType.Touch and math.max(Threshold, 6) or Threshold
         MoveContext = PrepareMove and PrepareMove() or nil
         local function CheckInputState()
@@ -1280,8 +1290,8 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             end
         end
         StateConnection = TrackConnection(Input:GetPropertyChangedSignal("UserInputState"):Connect(CheckInputState))
-        -- Update only when the pointer actually moves. A RenderStepped poll was
-        -- doing GUI work even on frames where the cursor had not changed.
+        -- Coalesce mouse events into one GUI position update per rendered frame.
+        -- Both connections exist only during an active drag.
         MovementConnection = TrackConnection(UserInputService.InputChanged:Connect(function(ChangedInput)
             if not Dragging then return end
             CheckInputState()
@@ -1295,6 +1305,11 @@ local function MakeDrag(Instance: GuiObject, Options: any)
                 StopDrag()
                 return
             end
+            PendingMovement = true
+        end))
+        FrameConnection = TrackConnection(RunService.RenderStepped:Connect(function()
+            if not PendingMovement then return end
+            PendingMovement = false
             Update()
         end))
     end
@@ -1415,11 +1430,13 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
         local Delta = Target - Object.AbsolutePosition
         if Delta.Magnitude < 0.01 then return end
         local Position, Scale = Object.Position, math.max(ScreenScale.Scale, 0.001)
-        self.Busy = true
-        Object.Position = UDim2.new(
+        local NextPosition = UDim2.new(
             Position.X.Scale, Position.X.Offset + Delta.X / Scale,
             Position.Y.Scale, Position.Y.Offset + Delta.Y / Scale
         )
+        self.LastInternalPosition = NextPosition
+        self.Busy = true
+        Object.Position = NextPosition
         self.Busy = false
     end
 
@@ -1512,6 +1529,7 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
             self:Move(ScreenGui.AbsolutePosition + (ScreenGui.AbsoluteSize - Object.AbsoluteSize) / 2)
         else
             self.Busy = true
+            self.LastInternalPosition = InitialPosition
             Object.Position = InitialPosition
             self.Busy = false
         end
@@ -1578,6 +1596,10 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
 
     Connect(Object:GetPropertyChangedSignal("Position"), function()
         if State.Busy or not State.Initialized then return end
+        if State.LastInternalPosition == Object.Position then
+            return
+        end
+        State.LastInternalPosition = nil
         State:Clamp()
         State:ScheduleRemember()
     end)
