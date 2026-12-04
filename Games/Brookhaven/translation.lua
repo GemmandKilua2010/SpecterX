@@ -2,7 +2,6 @@
 
 local Translation: {[string]: {[string]: string}} = {
     BR = {
-        ["Welcome to Brookhaven!"] = "Bem-vindo ao Brookhaven!",
         ["Main"] = "Principal",
         ["Player"] = "Jogador",
         ["Teleport"] = "Teletransporte",
@@ -72,7 +71,6 @@ local Translation: {[string]: {[string]: string}} = {
         ["Refuge"] = "Refúgio",
     },
     US = {
-        ["Welcome to Brookhaven!"] = "Welcome to Brookhaven!",
         ["Main"] = "Main",
         ["Player"] = "Player",
         ["Teleport"] = "Teleport",
@@ -142,7 +140,6 @@ local Translation: {[string]: {[string]: string}} = {
         ["Refuge"] = "Refuge",
     },
     ES = {
-        ["Welcome to Brookhaven!"] = "¡Bienvenido a Brookhaven!",
         ["Main"] = "Principal",
         ["Player"] = "Jugador",
         ["Teleport"] = "Teletransporte",
