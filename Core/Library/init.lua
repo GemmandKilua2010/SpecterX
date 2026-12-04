@@ -3686,6 +3686,10 @@ function Library:MakeWindow(Configs)
 	end
 
 	local Window: any, FirstTab = {}, false
+
+	function Window:GenerateName(Length: number?): string
+		return Hub:GenerateName(Length)
+	end
 	local ActiveTab: any
 	local FlagObjects = {}
 	local FlagObjectHolders = setmetatable({}, {__mode = "k"})
