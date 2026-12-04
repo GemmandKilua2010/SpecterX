@@ -275,7 +275,6 @@ function Translation:Translate(Text, Language)
     end
 
     local _, PlaceholderCount = Content:gsub("{[%w_]+}", "")
-    local Candidates = Templates[LanguageKey] and Templates[LanguageKey][PlaceholderCount]
     local function MatchTemplate(TemplateList: any, TargetDictionary: any): string?
         for _, Template in ipairs(TemplateList or {}) do
             local Captures = {Content:match(Template.Pattern)}
@@ -297,11 +296,24 @@ function Translation:Translate(Text, Language)
         return nil
     end
 
-    local Matched = MatchTemplate(Candidates, Dictionary)
+    local function MatchAll(LanguageKey: string, TargetDictionary: any): string?
+        local Groups = Templates[LanguageKey] or {}
+        local Matched = MatchTemplate(Groups[PlaceholderCount], TargetDictionary)
+        if Matched then return Matched end
+        for Count, Group in pairs(Groups) do
+            if Count ~= PlaceholderCount then
+                Matched = MatchTemplate(Group, TargetDictionary)
+                if Matched then return Matched end
+            end
+        end
+        return nil
+    end
+
+    local Matched = MatchAll(LanguageKey, Dictionary)
     if Matched then return Matched end
 
     if LanguageKey ~= "us" and Dictionaries.us then
-        Matched = MatchTemplate(Templates.us and Templates.us[PlaceholderCount], Dictionaries.us)
+        Matched = MatchAll("us", Dictionary)
         if Matched then return Matched end
     end
 
