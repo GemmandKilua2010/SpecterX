@@ -11,7 +11,7 @@ local Config = {
     --// Version and update checks
     Version = {
         -- Latest released version. Bump Current for each public release.
-        Current = "1.4.8",
+        Current = "1.4.9",
         -- Warn only when the loaded library is older than Current.
         WarnWhenOutdated = true
     },

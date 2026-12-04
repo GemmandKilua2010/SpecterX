@@ -287,17 +287,7 @@ end
 
 function Main:GetSharedState()
     local Title = tostring(Configs.title or "Hub")
-    if type(shared[Title]) ~= "table" then
-        local Previous
-        for _, Environment in ipairs(Executor.Environments()) do
-            if type(Environment[Title]) == "table" then
-                Previous = Environment[Title]
-                break
-            end
-        end
-        shared[Title] = Previous or {}
-    end
-    return shared[Title]
+    return Executor.SharedState(Title, CurrentGame and CurrentGame.Name or "Universal")
 end
 Main.GetGenv = Main.GetSharedState
 

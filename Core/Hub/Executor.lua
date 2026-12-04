@@ -12,6 +12,7 @@ end
 
 local globalEnvironment = getExecutorEnvironment()
 local Executor = {}
+local sharedStates: {[string]: {[string]: any}} = {}
 
 function Executor.Get(name: string): any
     local value = environment[name]
@@ -25,6 +26,51 @@ function Executor.Environments(): {{[string]: any}}
         table.insert(result, globalEnvironment)
     end
     return result
+end
+
+function Executor.SharedState(title: string, gameName: string?): {[string]: any}
+    local cached = sharedStates[title]
+    if cached and (not gameName or type(cached.Shared) == "table" and type(cached.Shared[gameName]) == "table") then
+        return cached
+    end
+
+    local state = cached or shared[title]
+    if type(state) ~= "table" then
+        state = _G[title]
+        if type(state) ~= "table" then
+            state = nil
+            for _, scope in ipairs(Executor.Environments()) do
+                if type(scope[title]) == "table" then
+                    state = scope[title]
+                    break
+                end
+            end
+        end
+        if type(state) ~= "table" then state = {} end
+    end
+
+    local public = state.Shared
+    if type(public) ~= "table" then
+        public = {}
+        state.Shared = public
+    end
+    if gameName and gameName ~= "" then
+        local gameState = public[gameName]
+        if type(gameState) ~= "table" then
+            gameState = state[gameName]
+            if type(gameState) ~= "table" then gameState = {} end
+        end
+        public[gameName] = gameState
+        state[gameName] = gameState
+    end
+
+    shared[title] = state
+    _G[title] = state
+    for _, scope in ipairs(Executor.Environments()) do
+        pcall(function() scope[title] = state end)
+    end
+    sharedStates[title] = state
+    return state
 end
 
 return Executor
