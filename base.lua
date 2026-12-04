@@ -337,7 +337,7 @@ end
 local Base: any = {
     Library = Lib,
     Addons = Addons,
-    Shared = Genv.Shared,
+    Shared = Genv[Hub:GetGame()],
 
     Title = ("%s | %s"):format(Title, tostring(Hub:GetGame())),
     SubTitle = tostring(Config("SubTitle") or ""),
