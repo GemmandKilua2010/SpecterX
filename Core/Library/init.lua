@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.11"
+		Version = "1.4.12"
 	},
 	Save = {},
 	Settings = {},
@@ -8955,10 +8955,10 @@ function Library:MakeWindow(Configs)
 			if Min > Max then Min, Max = Max, Min end
 			local Step = math.abs(assert(Finite(Configs[4] or Configs.Increase, ControlsConfig.Slider.Step)))
 			if Step <= 0 then Step = 1 end
+			local WideRange = (Max - Min) / Step > 512
 			local Callback = Funcs:GetCallback(Configs, 6)
 			local LiveUpdate = FirstDefined(Configs.LiveUpdate, Configs.UpdateOnDrag, Configs.UpdateWhileDragging, true) ~= false
 			local Editable = Configs.Editable == true
-				or Configs.Editable ~= false and (Max - Min) / Step > 220
 			local Flag = Configs[7] or Configs.Flag or false
 			local Default = Configs[5] or Configs.Default or ControlsConfig.Slider.Default
 			if CheckFlag(Flag) then Default = GetFlag(Flag) end
@@ -9061,7 +9061,7 @@ function Library:MakeWindow(Configs)
 				})
 				if Editable then
 					Animate("EditorStyle", ValueBackground, StyleInfo, {
-						BackgroundTransparency = Enabled and (Editing and 0.35 or ValueHovering and 0.65 or 0.88) or 1
+						BackgroundTransparency = Enabled and (Editing and 0.35 or ValueHovering and 0.65 or 1) or 1
 					})
 				end
 			end
@@ -9073,6 +9073,7 @@ function Library:MakeWindow(Configs)
 					WritingValue = false
 				end
 				local Fraction = Max == Min and 0 or math.clamp((Value - Min) / (Max - Min), 0, 1)
+				if WideRange then Fraction = math.sqrt(Fraction) end
 				if Immediate or Dragging then
 					StopTween("Position"); StopTween("Fill")
 					SliderIcon.Position = UDim2.fromScale(Fraction, 0.5)
@@ -9151,6 +9152,7 @@ function Library:MakeWindow(Configs)
 				local Width = DragBarWidth or SliderBar.AbsoluteSize.X
 				if Width <= 0 then return end
 				local Fraction = math.clamp((ScreenX - (DragBarX or SliderBar.AbsolutePosition.X)) / Width, 0, 1)
+				if WideRange then Fraction *= Fraction end
 				SetValue(Fraction == 1 and Max or Min + (Max - Min) * Fraction, not LiveUpdate)
 			end
 			local function BeginDrag(Input)
@@ -9163,9 +9165,7 @@ function Library:MakeWindow(Configs)
 				ActiveInput, DragStartValue, WasScrolling = Input, Value, Container.ScrollingEnabled
 				DragBarX, DragBarWidth = SliderBar.AbsolutePosition.X, SliderBar.AbsoluteSize.X
 				DragStartX = Input.Position.X
-				local ThumbX = SliderIcon.AbsolutePosition.X + SliderIcon.AbsoluteSize.X / 2
-				FineDrag = math.abs(DragStartX - ThumbX) <= math.max(12, SliderIcon.AbsoluteSize.X / 2 + 6)
-					or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+				FineDrag = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
 					or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 				Container.ScrollingEnabled = false
 				RefreshInteraction()
@@ -9182,9 +9182,6 @@ function Library:MakeWindow(Configs)
 					if InputType == Enum.UserInputType.Touch then
 						if Ended ~= ActiveInput then return end
 					elseif Ended.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-					if FineDrag and DragStartX and math.abs(Ended.Position.X - DragStartX) < 3 then
-						FineDrag = false
-					end
 					UpdateFromPosition(Ended.Position.X)
 					FinishDrag(true)
 				end)
