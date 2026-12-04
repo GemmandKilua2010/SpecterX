@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.10"
+		Version = "1.4.11"
 	},
 	Save = {},
 	Settings = {},
@@ -8958,6 +8958,7 @@ function Library:MakeWindow(Configs)
 			local Callback = Funcs:GetCallback(Configs, 6)
 			local LiveUpdate = FirstDefined(Configs.LiveUpdate, Configs.UpdateOnDrag, Configs.UpdateWhileDragging, true) ~= false
 			local Editable = Configs.Editable == true
+				or Configs.Editable ~= false and (Max - Min) / Step > 220
 			local Flag = Configs[7] or Configs.Flag or false
 			local Default = Configs[5] or Configs.Default or ControlsConfig.Slider.Default
 			if CheckFlag(Flag) then Default = GetFlag(Flag) end
@@ -9016,6 +9017,8 @@ function Library:MakeWindow(Configs)
 			local DragStartValue: number? = nil
 			local DragBarX: number? = nil
 			local DragBarWidth: number? = nil
+			local DragStartX: number? = nil
+			local FineDrag = false
 			local WasScrolling: boolean? = nil
 			local MoveConnection: RBXScriptConnection? = nil
 			local EndConnection: RBXScriptConnection? = nil
@@ -9058,7 +9061,7 @@ function Library:MakeWindow(Configs)
 				})
 				if Editable then
 					Animate("EditorStyle", ValueBackground, StyleInfo, {
-						BackgroundTransparency = Enabled and (Editing and 0.35 or ValueHovering and 0.65 or 1) or 1
+						BackgroundTransparency = Enabled and (Editing and 0.35 or ValueHovering and 0.65 or 0.88) or 1
 					})
 				end
 			end
@@ -9130,6 +9133,7 @@ function Library:MakeWindow(Configs)
 				Dragging = false
 				ActiveInput = nil
 				DragBarX, DragBarWidth = nil, nil
+				DragStartX, FineDrag = nil, false
 				if MoveConnection then MoveConnection:Disconnect(); MoveConnection = nil end
 				if EndConnection then EndConnection:Disconnect(); EndConnection = nil end
 				if FocusConnection then FocusConnection:Disconnect(); FocusConnection = nil end
@@ -9140,6 +9144,10 @@ function Library:MakeWindow(Configs)
 				if Commit and Changed and not LiveUpdate and not Destroyed then Funcs:FireCallback(Callback, Value) end
 			end
 			local function UpdateFromPosition(ScreenX: number)
+				if FineDrag and DragStartX and DragStartValue then
+					SetValue(DragStartValue + (ScreenX - DragStartX) * Step / math.max(ScreenScale.Scale, 0.001), not LiveUpdate)
+					return
+				end
 				local Width = DragBarWidth or SliderBar.AbsoluteSize.X
 				if Width <= 0 then return end
 				local Fraction = math.clamp((ScreenX - (DragBarX or SliderBar.AbsolutePosition.X)) / Width, 0, 1)
@@ -9154,9 +9162,14 @@ function Library:MakeWindow(Configs)
 				Dragging = true
 				ActiveInput, DragStartValue, WasScrolling = Input, Value, Container.ScrollingEnabled
 				DragBarX, DragBarWidth = SliderBar.AbsolutePosition.X, SliderBar.AbsoluteSize.X
+				DragStartX = Input.Position.X
+				local ThumbX = SliderIcon.AbsolutePosition.X + SliderIcon.AbsoluteSize.X / 2
+				FineDrag = math.abs(DragStartX - ThumbX) <= math.max(12, SliderIcon.AbsoluteSize.X / 2 + 6)
+					or UserInputService:IsKeyDown(Enum.KeyCode.LeftShift)
+					or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 				Container.ScrollingEnabled = false
 				RefreshInteraction()
-				UpdateFromPosition(Input.Position.X)
+				if not FineDrag then UpdateFromPosition(Input.Position.X) end
 				if Destroyed or not Dragging then return end
 				MoveConnection = UserInputService.InputChanged:Connect(function(Changed)
 					if not Dragging then return end
@@ -9169,12 +9182,31 @@ function Library:MakeWindow(Configs)
 					if InputType == Enum.UserInputType.Touch then
 						if Ended ~= ActiveInput then return end
 					elseif Ended.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+					if FineDrag and DragStartX and math.abs(Ended.Position.X - DragStartX) < 3 then
+						FineDrag = false
+					end
 					UpdateFromPosition(Ended.Position.X)
 					FinishDrag(true)
 				end)
 				FocusConnection = UserInputService.WindowFocusReleased:Connect(function() FinishDrag(false) end)
 			end
 			if Editable then
+				local function CleanNumber(Source: string): string
+					local Result = table.create(#Source)
+					local HasDecimal = false
+					for Index = 1, #Source do
+						local Character = Source:sub(Index, Index)
+						if Character >= "0" and Character <= "9" then
+							Result[#Result + 1] = Character
+						elseif Character == "-" and Min < 0 and #Result == 0 then
+							Result[#Result + 1] = Character
+						elseif Character == "." and not HasDecimal then
+							Result[#Result + 1] = Character
+							HasDecimal = true
+						end
+					end
+					return table.concat(Result):sub(1, 64)
+				end
 				Connect(ValueBackground.Activated, function()
 					if CanInteract() and not Editing then LabelVal:CaptureFocus() end
 				end)
@@ -9204,9 +9236,9 @@ function Library:MakeWindow(Configs)
 				Connect(LabelVal:GetPropertyChangedSignal("Text"), function()
 					if Destroyed or WritingValue or not Editing then return end
 					local Text, Cursor = LabelVal.Text, LabelVal.CursorPosition
-					local Clean = Text:gsub("[^0-9]", ""):sub(1, 64)
+					local Clean = CleanNumber(Text)
 					if Clean == Text then return end
-					local BeforeCursor = Text:sub(1, math.max(0, Cursor - 1)):gsub("[^0-9]", "")
+					local BeforeCursor = CleanNumber(Text:sub(1, math.max(0, Cursor - 1)))
 					WritingValue = true
 					LabelVal.Text = Clean
 					if Cursor > 0 then LabelVal.CursorPosition = math.min(#BeforeCursor, #Clean) + 1 end
