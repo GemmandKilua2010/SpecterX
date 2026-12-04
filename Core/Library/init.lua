@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.14"
+		Version = "1.4.15"
 	},
 	Save = {},
 	Settings = {},

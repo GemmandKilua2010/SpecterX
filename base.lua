@@ -351,7 +351,8 @@ ActiveBase = Base
 
 local Destroyed = false
 local PublishedGlobals = {}
-local CloseCallbacks: {() -> any} = {}
+local TrackedProperties: {any} = {}
+local TrackedObjects: {[Instance]: {[string]: any}} = setmetatable({}, {__mode = "k"}) :: any
 local OwnedRuntime = Genv.Runtime
 local OwnedLibraryRuntime = type(OwnedRuntime) == "table" and OwnedRuntime.Library
 local OwnedNotificationRuntime = type(OwnedRuntime) == "table" and OwnedRuntime.Notification
@@ -361,22 +362,46 @@ if type(OwnedRuntime) == "table" then
     OwnedEvents.LanguageChanged = OwnedRuntime.LanguageChanged
 end
 
-function Base:OnClose(Callback: () -> any): boolean
-    if Destroyed or type(Callback) ~= "function" then return false end
-    CloseCallbacks[#CloseCallbacks + 1] = Callback
+function Base:SetTrackedProperty(Object: Instance, Property: string, Value: any): boolean
+    if Destroyed or typeof(Object) ~= "Instance" or type(Property) ~= "string" or Property == "" then return false end
+    local Properties = TrackedObjects[Object]
+    if not Properties then
+        Properties = {}
+        TrackedObjects[Object] = Properties
+    end
+    local Record = Properties[Property]
+    local NewRecord = Record == nil
+    if NewRecord then
+        local ReadSuccess, Original = pcall(function() return (Object :: any)[Property] end)
+        if not ReadSuccess then return false end
+        Record = {Object = Object, Property = Property, Original = Original}
+    end
+    local WriteSuccess = pcall(function() (Object :: any)[Property] = Value end)
+    if not WriteSuccess then return false end
+    local ReadSuccess, Actual = pcall(function() return (Object :: any)[Property] end)
+    Record.Last = if ReadSuccess then Actual else Value
+    if NewRecord then
+        Properties[Property] = Record
+        TrackedProperties[#TrackedProperties + 1] = Record
+    end
     return true
 end
 
 local function Cleanup()
     if Destroyed then return end
     Destroyed = true
-    for Index = #CloseCallbacks, 1, -1 do
-        local Success, Error = pcall(CloseCallbacks[Index])
-        if not Success then warn("[SpecterX] Close callback failed: " .. tostring(Error)) end
-    end
-    table.clear(CloseCallbacks)
     local ResetSuccess, ResetError = pcall(Hub.ResetGameSharedState, Hub)
     if not ResetSuccess then warn("[SpecterX] Failed to reset game connections: " .. tostring(ResetError)) end
+    for Index = #TrackedProperties, 1, -1 do
+        local Record = TrackedProperties[Index]
+        pcall(function()
+            if Record.Object[Record.Property] == Record.Last then
+                Record.Object[Record.Property] = Record.Original
+            end
+        end)
+    end
+    table.clear(TrackedProperties)
+    table.clear(TrackedObjects)
 
     for _, Entry in ipairs(PublishedGlobals) do
         for Index, Environment in ipairs(Entry.Environments) do
