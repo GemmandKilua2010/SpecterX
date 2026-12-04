@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.7"
+		Version = "1.4.8"
 	},
 	Save = {},
 	Settings = {},
@@ -2412,7 +2412,8 @@ end
 
 function Library._BackgroundSettings.Apply(SkipSync)
     local State = Library._BackgroundSettings
-    local Id = Library:GetBackground()
+    local Id = State.DisplayId
+    if Id == nil then Id = Library:GetBackground() end
     local Enabled = Library:GetBackgroundEnabled() and Id ~= "" and Library:GetBackgroundImageTransparency() < 100
     local Brightness = Library:GetBackgroundImageBrightness() / 100
     local Frame = State.Frame
@@ -2439,12 +2440,35 @@ end
 function Library._BackgroundSettings.Resolve()
     local State = Library._BackgroundSettings
     State.Generation += 1
-    local Generation, Id = State.Generation, Library:GetBackground()
-    if Id == "" or ResolvedBackgroundImages[Id] then return end
-    task.spawn(function()
-        ResolveBackgroundImage(Id)
-        if State.Generation == Generation and Library:GetBackground() == Id then State.Apply(true) end
-    end)
+    local Id = Library:GetBackground()
+    if Id == "" then
+        State.DisplayId = ""
+        State.Apply()
+        return
+    end
+    if State.Sync then State.Sync() end
+    State.LastChange = os.clock()
+    if State.UpdateQueued then return end
+    State.UpdateQueued = true
+    local function Flush()
+        local Remaining = 0.25 - (os.clock() - State.LastChange)
+        if Remaining > 0 then
+            task.delay(Remaining, Flush)
+            return
+        end
+        State.UpdateQueued = false
+        local CurrentId = Library:GetBackground()
+        if CurrentId == "" or not Library:GetBackgroundEnabled() or not State.Frame or not State.Frame.Parent then return end
+        local Generation = State.Generation
+        State.DisplayId = CurrentId
+        State.Apply(true)
+        if ResolvedBackgroundImages[CurrentId] then return end
+        task.spawn(function()
+            ResolveBackgroundImage(CurrentId)
+            if State.Generation == Generation and Library:GetBackground() == CurrentId then State.Apply(true) end
+        end)
+    end
+    task.delay(0.25, Flush)
 end
 
 function Library:SetBackgroundEnabled(Value)
@@ -2452,6 +2476,7 @@ function Library:SetBackgroundEnabled(Value)
     if Library.Save.BackgroundEnabled == Value then return true end
     Library.Save.BackgroundEnabled = Value
     QueueSettingsSave()
+    if not Value then Library._BackgroundSettings.Generation += 1 end
     Library._BackgroundSettings.Apply()
     if Value then Library._BackgroundSettings.Resolve() end
     return true
@@ -2473,7 +2498,6 @@ function Library:SetBackground(NewBackground, Preset)
     end
     Library.Save.BackgroundEnabled = AssetId ~= ""
     QueueSettingsSave()
-    Library._BackgroundSettings.Apply()
     Library._BackgroundSettings.Resolve()
 
     return true
@@ -2535,7 +2559,6 @@ function Library:ResetBackground()
         Library.Save[Key] = Library.DefaultSettings[Key]
     end
     QueueSettingsSave()
-    Library._BackgroundSettings.Apply()
     Library._BackgroundSettings.Resolve()
 end
 
