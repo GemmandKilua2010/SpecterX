@@ -18,6 +18,7 @@ local Hub: any, RootConfig: any = ...
 local Player = Players.LocalPlayer
 assert(type(Hub) == "table" and type(Hub.GenerateName) == "function", "The Hub module must be supplied to the library.")
 assert(type(RootConfig) == "table", "Core/config.lua must be supplied to the library.")
+local Keybinds: any = assert(Hub:LoadRequire("Core/Library/Keybinds.lua"), "Keybind parser could not be loaded.")
 local LibraryConfig = assert(RootConfig.Library, "Config.Library is required.")
 local SharedThemes = assert(RootConfig.Themes, "Config.Themes is required.")
 local RootTheme = RootConfig.Theme
@@ -26,7 +27,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.3"
+		Version = "1.4.4"
 	},
 	Save = {},
 	Settings = {},
@@ -84,25 +85,6 @@ local function GetPair(Value: any, DefaultX: number?, DefaultY: number?): (numbe
     local X = tonumber(Value[1] or Value.X) or DefaultX
     local Y = tonumber(Value[2] or Value.Y) or DefaultY
     return X, Y
-end
-
-local function GetKeyCode(Value: any): EnumItem?
-    if typeof(Value) == "EnumItem" and Value.EnumType == Enum.KeyCode then
-        return Value
-    end
-
-    if type(Value) ~= "string" then
-        return nil
-    end
-
-    local LowerValue = Value:lower()
-    for _, Key in ipairs(Enum.KeyCode:GetEnumItems()) do
-        if Key.Name:lower() == LowerValue then
-            return Key
-        end
-    end
-
-    return nil
 end
 
 local function NormalizeAssetId(Value: any): string?
@@ -231,7 +213,7 @@ local SettingsPath = SettingsFolder .. "/" .. SettingsFile
 local LegacySettingsPath = SettingsFolder == "Core/Library" and ("Library/" .. SettingsFile) or nil
 local DropdownFavoritesPath = "Core/Library/Dropdown/favorites.json"
 local LegacyDropdownFavoritesPath = "Library/Dropdown/favorites.json"
-local DefaultKeybind = assert(GetKeyCode(LibraryConfig.Keybind), "Config.Library.Keybind is invalid.").Name
+local DefaultKeybind = assert(Keybinds.Parse(LibraryConfig.Keybind, true), "Config.Library.Keybind is invalid.").Name
 local DefaultTransparency = math.clamp(ConfigNumber(LibraryConfig, "Transparency"), 0, 100)
 local DefaultMinimizedWidth = math.clamp(ConfigNumber(LibraryConfig, "MinimizedWidth"), 160, 320)
 local ColorPickerSmoothTime = math.clamp(ConfigNumber(LibraryConfig, "ColorPickerSmoothTime"), 0, 0.2)
@@ -264,6 +246,7 @@ do
     State.DefaultWidth = State.NormalizeWidth(Defaults.Width) or 48
     State.DefaultHighlight = Defaults.HighlightActive ~= false
     State.DefaultRightClick = Defaults.RightClickCapture ~= false
+    State.DefaultCombinations = Defaults.AllowCombinations == true
 end
 local CornerRadius = math.max(0, ConfigNumber(AppearanceConfig, "CornerRadius"))
 local ElementCornerRadius = math.max(0, ConfigNumber(AppearanceConfig, "ElementCornerRadius"))
@@ -370,6 +353,7 @@ Library.Save.KeybindIcon = Library._KeybindSettings.DefaultIcon
 Library.Save.KeybindWidth = Library._KeybindSettings.DefaultWidth
 Library.Save.KeybindHighlight = Library._KeybindSettings.DefaultHighlight
 Library.Save.KeybindRightClick = Library._KeybindSettings.DefaultRightClick
+Library.Save.KeybindCombinations = Library._KeybindSettings.DefaultCombinations
 Library.Save.Transparency = DefaultTransparency
 Library.Save.Draggable = Draggable
 Library.Save.Resizable = Resizable
@@ -423,7 +407,7 @@ local LoadedSettingKeys = {}
 
 local JsonFiles = assert(Hub:LoadRequire("Core/Library/Storage.lua", nil, nil, Hub), "Library storage could not be loaded.")
 
-local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/ToggleKeybinds.lua", nil, nil, JsonFiles), "Toggle keybind store could not be loaded.")
+local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/ToggleKeybinds.lua", nil, nil, JsonFiles, Keybinds), "Toggle keybind store could not be loaded.")
 
 local DropdownFavorites: any, SaveDropdownFavorites: any, SetProps: any, InsertTheme: any, Create: any do
 DropdownFavorites = {}
@@ -679,7 +663,7 @@ local SetChildren do
                 Accept(Key, math.clamp(Value, Range[1], Range[2]))
             end
         end
-        for _, Key in ipairs({"Draggable", "Resizable", "TabResizable", "BackgroundEnabled", "SoundEnabled", "DropdownSearch", "DropdownPrefixOnly", "DropdownCloseOnSelect", "SectionIndicator", "ShowFloatingMinimizeButton", "KeybindIcon", "KeybindHighlight", "KeybindRightClick", "UnlockCursorOnOpen", "CameraWithRightMouseButton", "UnlockCursorWhenMinimized", "SavePosition", "StartupGreetingDismissed"}) do
+        for _, Key in ipairs({"Draggable", "Resizable", "TabResizable", "BackgroundEnabled", "SoundEnabled", "DropdownSearch", "DropdownPrefixOnly", "DropdownCloseOnSelect", "SectionIndicator", "ShowFloatingMinimizeButton", "KeybindIcon", "KeybindHighlight", "KeybindRightClick", "KeybindCombinations", "UnlockCursorOnOpen", "CameraWithRightMouseButton", "UnlockCursorWhenMinimized", "SavePosition", "StartupGreetingDismissed"}) do
             if type(Decode[Key]) == "boolean" then Accept(Key, Decode[Key]) end
         end
         if type(Decode.DropdownFavorites) == "table" then
@@ -704,8 +688,8 @@ local SetChildren do
         if type(Decode.Theme) == "string" and type(Library.Themes[Decode.Theme]) == "table" then
             Accept("Theme", Decode.Theme)
         end
-        local KeyCode = GetKeyCode(Decode.Keybind)
-        if KeyCode then Accept("Keybind", KeyCode.Name) end
+        local KeybindSpec = Keybinds.Parse(Decode.Keybind, Library.Save.KeybindCombinations)
+        if KeybindSpec then Accept("Keybind", KeybindSpec.Name) end
         for _, Key in ipairs({"BackgroundImage", "SoundId"}) do
             if Decode[Key] ~= nil then
                 local Id = NormalizeAssetId(Decode[Key])
@@ -2855,6 +2839,18 @@ function Library:SetKeybindRightClick(Value)
     return Library._KeybindSettings.SetDefault("KeybindRightClick", Value)
 end
 
+function Library:GetKeybindCombinations()
+    return Library.Save.KeybindCombinations == true
+end
+
+function Library:SetKeybindCombinations(Value)
+    if type(Value) ~= "boolean" then return false end
+    if not Value and Library.Save.KeybindCombinations and Library._KeybindSettings.DisableCombinations then
+        Library._KeybindSettings.DisableCombinations()
+    end
+    return Library._KeybindSettings.SetDefault("KeybindCombinations", Value)
+end
+
 function Library:SetTransparency(NewTransparency)
     local Target = math.clamp(tonumber(NewTransparency) or Library.Save.Transparency or DefaultTransparency, 0, 100)
     if Library.Transparency == Target then return end
@@ -3183,7 +3179,7 @@ function Library:MakeWindow(Configs)
 	end
 
 	if not LoadedSettingKeys.Keybind then
-		local ResolvedKeybind = GetKeyCode(Keybind)
+		local ResolvedKeybind = Keybinds.Parse(Keybind, Library:GetKeybindCombinations())
 		if ResolvedKeybind then
 			Library.Save.Keybind = ResolvedKeybind.Name
 		end
@@ -3674,16 +3670,17 @@ function Library:MakeWindow(Configs)
 	local CapturingKeybind: any
 	local CapturedKeys = {}
 	local WindowKeybindControl: any
+	local ReservedHubSpec: any = Keybinds.Parse(Keybind, Library:GetKeybindCombinations())
+		or Keybinds.Parse(DefaultKeybind, true)
 	local TopbarButtons = {}
 
 	-- Both keybind controls share capture ownership, validation and presentation.
 	local KeybindBindings: any = {}
-	local function ResolveBindingKey(Key: any): EnumItem?
+	local function ResolveBindingKey(Key: any): any
 		if type(Key) == "string" then
 			Key = Key:gsub("^%s*(.-)%s*$", "%1")
 		end
-		local Resolved = GetKeyCode(Key)
-		return Resolved and Resolved.Name ~= "Unknown" and Resolved or nil
+		return Keybinds.Parse(Key, Library:GetKeybindCombinations())
 	end
 
 	local function IsEmptyBindingKey(Key: any): boolean
@@ -3692,7 +3689,8 @@ function Library:MakeWindow(Configs)
 	end
 
 	local function CreateKeybindControl(Control: any, Button: any, LabelFunc: any, Configs: any, Options: any): any
-		local Binding: any = {CurrentKey = nil, Waiting = false, Destroyed = false}
+		local Binding: any = {CurrentKey = nil, CurrentSpec = nil, Waiting = false, Destroyed = false,
+			IsHubKeybind = Options.IsHubKeybind == true}
 		local Connections: {RBXScriptConnection}, AncestorConnections: {RBXScriptConnection} = {}, {}
 		local DisabledKeys = type(Configs.DisabledKeys) == "table" and Configs.DisabledKeys or {}
 		local PreventDuplicate = Configs.PreventDuplicate == true
@@ -3768,7 +3766,7 @@ function Library:MakeWindow(Configs)
 				}), "DarkText")
 			end
 			if KeyIcon then KeyIcon.Visible = ShowIcon end
-			local Text = self.Waiting and "..." or (self.CurrentKey and self.CurrentKey.Name or TranslateText("None"))
+			local Text = self.Waiting and "..." or (self.CurrentSpec and self.CurrentSpec.Name or TranslateText("None"))
 			local MaxWidth = math.max(MinWidth, math.min(Options.MaxWidth or 150, Button.AbsoluteSize.X - RightOffset - 90))
 			local Width = math.clamp(TextService:GetTextSize(Text, 10, Enum.Font.GothamBold, Vector2.new(1000, Height)).X + TextPadding, MinWidth, MaxWidth)
 			KeyLabel.Text = Text
@@ -3802,6 +3800,7 @@ function Library:MakeWindow(Configs)
 				CapturingKeybind:SetWaiting(false)
 			end
 			self.Waiting = Value
+			if not Value then self.PendingModifier = nil end
 			if Value then
 				CapturingKeybind = self
 			elseif CapturingKeybind == self then
@@ -3812,31 +3811,40 @@ function Library:MakeWindow(Configs)
 		end
 
 		local function UnregisterKey()
-			local Owners = KeybindRegistry[Binding.CurrentKey]
+			local Name = Binding.CurrentSpec and Binding.CurrentSpec.Name
+			local Owners = Name and KeybindRegistry[Name]
 			if Owners then
 				Owners[Binding] = nil
-				if next(Owners) == nil then KeybindRegistry[Binding.CurrentKey] = nil end
+				if next(Owners) == nil then KeybindRegistry[Name] = nil end
 			end
 		end
 
-		function Binding:SetKey(Key, Notify)
+		function Binding:SetKey(Key, Notify, ForceClear)
 			if self.Destroyed then return false end
 			local Resolved = ResolveBindingKey(Key)
-			if not Resolved and not (Options.AllowNone and IsEmptyBindingKey(Key)) then return false end
+			if not Resolved and not (ForceClear or Options.AllowNone and IsEmptyBindingKey(Key)) then return false end
 			if Resolved then
-				for _, DisabledKey in ipairs(DisabledKeys) do
-					if ResolveBindingKey(DisabledKey) == Resolved then return false end
+				if not self.IsHubKeybind and Keybinds.ConflictsWithHub(Resolved, ReservedHubSpec) then
+					if Notify then Library:NotifyLibrary(TranslateText("This key is reserved for the hub"), nil, Button) end
+					return false
 				end
-				for Owner in pairs(KeybindRegistry[Resolved] or {}) do
-					if Owner ~= self and (PreventDuplicate or Owner.PreventDuplicate) then return false end
+				for _, DisabledKey in ipairs(DisabledKeys) do
+					local Disabled = ResolveBindingKey(DisabledKey)
+					if Disabled and Disabled.Key == Resolved.Key then return false end
+				end
+				if not self.IsHubKeybind then
+					for Owner in pairs(KeybindRegistry[Resolved.Name] or {}) do
+						if Owner ~= self and (PreventDuplicate or Owner.PreventDuplicate) then return false end
+					end
 				end
 			end
-			local Changed = self.CurrentKey ~= Resolved
+			local Changed = (self.CurrentSpec and self.CurrentSpec.Name) ~= (Resolved and Resolved.Name)
 			UnregisterKey()
-			self.CurrentKey = Resolved
+			self.CurrentSpec = Resolved
+			self.CurrentKey = Keybinds.Public(Resolved)
 			if Resolved then
-				KeybindRegistry[Resolved] = KeybindRegistry[Resolved] or {}
-				KeybindRegistry[Resolved][self] = true
+				KeybindRegistry[Resolved.Name] = KeybindRegistry[Resolved.Name] or {}
+				KeybindRegistry[Resolved.Name][self] = true
 			end
 			self:Refresh()
 			if Changed and Notify then
@@ -4424,7 +4432,8 @@ function Library:MakeWindow(Configs)
 	--- 
 	
 	local WindowKeybindEnabled = Configs.Keybind ~= false
-	local WindowKeybind = GetKeyCode(Keybind) or Enum.KeyCode.G
+	local WindowKeybindSpec = ReservedHubSpec
+	local WindowKeybind = Keybinds.Public(WindowKeybindSpec)
 	local WindowKeybindCooldown = false
 
 	function Window:EnableKeybind()
@@ -4440,18 +4449,22 @@ function Library:MakeWindow(Configs)
 	end
 
 	function Window:SetKeybind(Key)
-		local Resolved
-
-		Resolved = GetKeyCode(Key)
-
+		local Resolved = Keybinds.Parse(Key, Library:GetKeybindCombinations())
 		if not Resolved then
 			return false
 		end
 
-		if WindowKeybindControl and WindowKeybindControl:GetKeybind() ~= Resolved then
-			if not WindowKeybindControl:SetKeybind(Resolved) then return false end
+		if WindowKeybindControl and WindowKeybindControl:GetKeybind() ~= Keybinds.Public(Resolved) then
+			if not WindowKeybindControl:SetKeybind(Resolved.Name) then return false end
 		end
-		WindowKeybind = Resolved
+		ReservedHubSpec = Resolved
+		WindowKeybindSpec = Resolved
+		WindowKeybind = Keybinds.Public(Resolved)
+		for Binding in pairs(KeybindBindings) do
+			if not Binding.IsHubKeybind and Keybinds.ConflictsWithHub(Binding.CurrentSpec, Resolved) then
+				Binding:SetKey(nil, true, true)
+			end
+		end
 		Library.Save.Keybind = Resolved.Name
 		QueueSettingsSave()
 		return true
@@ -4459,6 +4472,18 @@ function Library:MakeWindow(Configs)
 
 	function Window:GetKeybind()
 		return WindowKeybind
+	end
+
+	Library._KeybindSettings.DisableCombinations = function()
+		if WindowKeybindSpec.Ctrl or WindowKeybindSpec.Shift or WindowKeybindSpec.Alt then
+			Window:SetKeybind(WindowKeybindSpec.Key)
+		end
+		for Binding in pairs(KeybindBindings) do
+			if not Binding.IsHubKeybind and Binding.CurrentSpec
+				and (Binding.CurrentSpec.Ctrl or Binding.CurrentSpec.Shift or Binding.CurrentSpec.Alt) then
+				Binding:SetKey(nil, true, true)
+			end
+		end
 	end
 
 	-- Route capture before shortcuts so connection order cannot activate a captured key.
@@ -4475,7 +4500,17 @@ function Library:MakeWindow(Configs)
 		end
 		if CapturingKeybind then
 			CapturedKeys[Key] = true
-			CapturingKeybind:Capture(Key)
+			if Library:GetKeybindCombinations() and Keybinds.ModifierOf(Key) then
+				CapturingKeybind.PendingModifier = Key
+				return
+			end
+			CapturingKeybind.PendingModifier = nil
+			if Key == Enum.KeyCode.Escape or Key == Enum.KeyCode.Backspace then
+				CapturingKeybind:Capture(Key)
+				return
+			end
+			local Captured = Keybinds.FromInput(Key, UserInputService, Library:GetKeybindCombinations())
+			CapturingKeybind:Capture(Captured and Captured.Name or Key)
 			return
 		end
 		-- Our CapsLock sink blocks the game, while hub shortcuts remain usable.
@@ -4484,20 +4519,23 @@ function Library:MakeWindow(Configs)
 
 		local Matching = {}
 		for Binding in pairs(KeybindBindings) do
-			if Binding.CurrentKey == Key then table.insert(Matching, Binding) end
+			if Keybinds.Matches(Binding.CurrentSpec, Key, UserInputService, Library:GetKeybindCombinations()) then table.insert(Matching, Binding) end
 		end
-		if Key == WindowKeybind and WindowKeybindEnabled and not WindowKeybindCooldown then
+		if Keybinds.Matches(WindowKeybindSpec, Key, UserInputService, Library:GetKeybindCombinations()) and WindowKeybindEnabled and not WindowKeybindCooldown then
 			WindowKeybindCooldown = true
 			Window:Visible()
 			task.delay(0.15, function() WindowKeybindCooldown = false end)
 		end
 		for _, Binding in ipairs(Matching) do
-			if Binding.CurrentKey == Key then Binding:Trigger() end
+			if Keybinds.Matches(Binding.CurrentSpec, Key, UserInputService, Library:GetKeybindCombinations()) then Binding:Trigger() end
 		end
 	end))
 
 	TrackConnection(UserInputService.InputEnded:Connect(function(Input)
 		if Input.UserInputType == Enum.UserInputType.Keyboard then
+			if CapturingKeybind and CapturingKeybind.PendingModifier == Input.KeyCode then
+				CapturingKeybind:Capture(Input.KeyCode)
+			end
 			CapturedKeys[Input.KeyCode] = nil
 			HeldBindingKeys[Input.KeyCode] = nil
 		end
@@ -4511,6 +4549,7 @@ function Library:MakeWindow(Configs)
 		table.clear(HeldBindingKeys)
 	end))
 	ScreenGui.Destroying:Connect(function()
+		Library._KeybindSettings.DisableCombinations = nil
 		for Binding in pairs(table.clone(KeybindBindings)) do Binding:Destroy() end
 		table.clear(CapturedKeys)
 		table.clear(HeldBindingKeys)
@@ -6498,15 +6537,21 @@ function Library:MakeWindow(Configs)
 			end)
 			if HasKeybind then
 				local SavedKey = ToggleKeybindStore:Get(KeybindSaveId)
+				local SavedSpec = Keybinds.Parse(SavedKey, true)
+				if SavedSpec and (Keybinds.ConflictsWithHub(SavedSpec, ReservedHubSpec)
+					or not Library:GetKeybindCombinations() and (SavedSpec.Ctrl or SavedSpec.Shift or SavedSpec.Alt)) then
+					ToggleKeybindStore:Set(KeybindSaveId, "None")
+					SavedKey = "None"
+				end
 				Binding = CreateKeybindControl(ToggleControl, Button, LabelFunc, Configs, {
 					RightOffset = 51,
-					MaxWidth = 120,
+					MaxWidth = 160,
 					AllowNone = true,
 					InitialKey = SavedKey or Configs.Keybind,
 					IsActive = function() return Default == true end,
 					OnChanged = Configs.OnKeybindChanged,
 					OnKeyChanged = function(Key)
-						ToggleKeybindStore:Set(KeybindSaveId, Key and Key.Name or "None")
+						ToggleKeybindStore:Set(KeybindSaveId, Key and (typeof(Key) == "EnumItem" and Key.Name or Key) or "None")
 					end,
 					OnTriggered = function()
 						if SetToggle(not Default) then PlayUISound() end
@@ -9911,15 +9956,16 @@ function Library:MakeWindow(Configs)
 				if IsLocked and Binding then Binding:SetWaiting(false) end
 			end)
 			Binding = CreateKeybindControl(Keybind, Button, LabelFunc, Configs, {
-				InitialKey = ResolveBindingKey(KDefault) or Enum.KeyCode.LeftShift,
+				InitialKey = (ResolveBindingKey(KDefault) or {}).Name or Enum.KeyCode.LeftShift,
+				IsHubKeybind = Configs.IsHubKeybind == true,
 				IsActive = function() return Toggle and Enabled end,
 				OnChanged = Configs.OnChanged,
 				OnTriggered = function()
 					if Toggle then SetState(not Enabled, true) else Funcs:FireCallback(Callback, true) end
 				end
 			})
-			if not Binding.CurrentKey and not Binding:SetKey(Enum.KeyCode.LeftShift, false) then
-				for _, Key in ipairs(Enum.KeyCode:GetEnumItems()) do
+			if not Binding.CurrentKey then
+				for _, Key in ipairs({Enum.KeyCode.LeftShift, Enum.KeyCode.G, Enum.KeyCode.H, Enum.KeyCode.K}) do
 					if Binding:SetKey(Key, false) then break end
 				end
 			end
@@ -13698,6 +13744,7 @@ function Library:MakeWindow(Configs)
 				Name = TranslateText("Hub keybind"),
 				Value = Window:GetKeybind(),
 				Toggle = false,
+				IsHubKeybind = true,
 				OnChanged = function(Key)
 					Window:SetKeybind(Key)
 				end
@@ -13806,6 +13853,12 @@ function Library:MakeWindow(Configs)
 				Callback = function(Value) Library:SetKeybindRightClick(Value) end
 			})
 			ExtraLabels[#ExtraLabels + 1] = {KeybindRightClickControl, "Capture keybind on right click"}
+			local KeybindCombinationsControl = ConfigTab:AddToggle({
+				Name = TranslateText("Allow key combinations"),
+				Default = Library:GetKeybindCombinations(),
+				Callback = function(Value) Library:SetKeybindCombinations(Value) end
+			})
+			ExtraLabels[#ExtraLabels + 1] = {KeybindCombinationsControl, "Allow key combinations"}
 
 			local SectionSettings = ConfigTab:AddSection(TranslateText("Sections"))
 			ExtraLabels[#ExtraLabels + 1] = {SectionSettings, "Sections"}
@@ -13986,6 +14039,7 @@ function Library:MakeWindow(Configs)
                                     Library:SetKeybindWidth(Defaults.KeybindWidth)
                                     Library:SetKeybindHighlight(Defaults.KeybindHighlight)
                                     Library:SetKeybindRightClick(Defaults.KeybindRightClick)
+                                    Library:SetKeybindCombinations(Defaults.KeybindCombinations)
                                     DraggableControl:SetEnabled(Defaults.Draggable)
                                     ResizableControl:SetEnabled(Defaults.Resizable)
                                     TabResizableControl:SetEnabled(Defaults.TabResizable)
@@ -14023,6 +14077,7 @@ function Library:MakeWindow(Configs)
                                     KeybindWidthControl:SetValue(Defaults.KeybindWidth, true)
                                     KeybindHighlightControl:SetEnabled(Defaults.KeybindHighlight)
                                     KeybindRightClickControl:SetEnabled(Defaults.KeybindRightClick)
+                                    KeybindCombinationsControl:SetEnabled(Defaults.KeybindCombinations)
                                     ScrollThicknessControl:SetValue(Defaults.ScrollThickness, true)
                                     ScrollTransparencyControl:SetValue(Defaults.ScrollTransparency * 100, true)
                                     SoundEnabledControl:SetEnabled(Defaults.SoundEnabled)

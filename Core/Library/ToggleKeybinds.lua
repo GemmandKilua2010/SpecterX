@@ -1,14 +1,15 @@
 --!strict
 
 -- Runtime keybind data belongs to the toggle, not to interface settings.
-local Storage = ...
+local Storage, Keybinds = ...
 local PATH = "Core/Library/Toggle/keybinds.json"
 local LEGACY_PATH = "Library/Toggle/keybinds.json"
 
 local values: {[string]: string} = {}
-local validKeys: {[string]: string} = {none = "None"}
-for _, key in ipairs(Enum.KeyCode:GetEnumItems()) do
-    if key.Name ~= "Unknown" then validKeys[key.Name:lower()] = key.Name end
+local function normalize(key: string): string?
+    if key:lower() == "none" then return "None" end
+    local spec = Keybinds.Parse(key, true)
+    return spec and spec.Name or nil
 end
 
 local function read(path: string): {[string]: any}?
@@ -18,7 +19,8 @@ end
 local function import(data: {[string]: any}): ()
     for id, key in pairs(data) do
         if type(id) == "string" and id ~= "" and type(key) == "string" and values[id] == nil then
-            values[id] = validKeys[key:lower()]
+            local normalized = normalize(key)
+            if normalized then values[id] = normalized end
         end
     end
 end
@@ -43,7 +45,7 @@ end
 
 function Store:Set(id: string, key: string): boolean
     if id == "" or type(key) ~= "string" then return false end
-    local normalized = validKeys[key:lower()]
+    local normalized = normalize(key)
     if not normalized then return false end
     values[id] = normalized
     return save()
