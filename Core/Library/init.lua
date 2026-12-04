@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.2"
+		Version = "1.4.3"
 	},
 	Save = {},
 	Settings = {},
@@ -1157,6 +1157,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
     local DragInput: InputObject? = nil
     local DragStart: Vector2? = nil
     local LastPointer: Vector2? = nil
+    local CurrentPointer: Vector2? = nil
     local GrabOffset: Vector2? = nil
     local PassedThreshold = false
     local MovementThreshold = Threshold
@@ -1174,16 +1175,6 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             Current = Current.Parent
         end
         return Current == ScreenGui and Instance.Visible
-    end
-
-    local function GetPointer()
-        local ActiveInput = assert(DragInput)
-        if ActiveInput.UserInputType == Enum.UserInputType.Touch then
-            local Position = ActiveInput.Position
-            return Vector2.new(Position.X, Position.Y)
-        end
-        -- InputObject.Position and AbsolutePosition use CoreUISafeInsets coordinates.
-        return UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
     end
 
     local function StopDrag()
@@ -1207,6 +1198,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         DragInput = nil
         DragStart = nil
         LastPointer = nil
+        CurrentPointer = nil
         GrabOffset = nil
         PassedThreshold = false
         PendingMovement = false
@@ -1226,7 +1218,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             return
         end
 
-        local Pointer = GetPointer()
+        local Pointer = assert(CurrentPointer)
         if not PassedThreshold then
             if (Pointer - DragStart).Magnitude < MovementThreshold then return end
             PassedThreshold = true
@@ -1271,20 +1263,21 @@ local function MakeDrag(Instance: GuiObject, Options: any)
 
         Dragging = true
         DragInput = Input
-        local Pointer = GetPointer()
+        CurrentPointer = Vector2.new(Input.Position.X, Input.Position.Y)
+        local Pointer = assert(CurrentPointer)
         DragStart = Pointer
         LastPointer = Pointer
-        GrabOffset = MoveTo and Input.UserInputType == Enum.UserInputType.MouseButton1
-            and (Pointer - Instance.AbsolutePosition) or nil
+        MoveContext = PrepareMove and PrepareMove() or nil
+        GrabOffset = MoveTo and (Pointer - Instance.AbsolutePosition) or nil
         PassedThreshold = false
         PendingMovement = false
         MovementThreshold = Input.UserInputType == Enum.UserInputType.Touch and math.max(Threshold, 6) or Threshold
-        MoveContext = PrepareMove and PrepareMove() or nil
         local function CheckInputState()
             if not Dragging then return end
             if Input.UserInputState == Enum.UserInputState.Cancel then
                 StopDrag()
             elseif Input.UserInputState == Enum.UserInputState.End then
+                CurrentPointer = Vector2.new(Input.Position.X, Input.Position.Y)
                 Update()
                 StopDrag()
             end
@@ -1305,6 +1298,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
                 StopDrag()
                 return
             end
+            CurrentPointer = Vector2.new(ChangedInput.Position.X, ChangedInput.Position.Y)
             PendingMovement = true
         end))
         FrameConnection = TrackConnection(RunService.RenderStepped:Connect(function()
@@ -1325,6 +1319,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         end
 
         if Input == DragInput then
+            CurrentPointer = Vector2.new(Input.Position.X, Input.Position.Y)
             if Input.UserInputState ~= Enum.UserInputState.Cancel then Update() end
             StopDrag()
         end
@@ -1471,6 +1466,8 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
             MinY = MinY,
             MaxX = MaxX,
             MaxY = MaxY,
+            StartPosition = Object.Position,
+            StartAbsolutePosition = Object.AbsolutePosition,
             Revision = self.BoundsRevision
         }
     end
@@ -1482,10 +1479,22 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
         if type(Bounds) ~= "table" or Bounds.Revision ~= self.BoundsRevision then
             Bounds = self:GetDragBounds()
         end
-        self:Move(Vector2.new(
+        local Clamped = Vector2.new(
             math.clamp(Target.X, Bounds.MinX, Bounds.MaxX),
             math.clamp(Target.Y, Bounds.MinY, Bounds.MaxY)
-        ))
+        )
+        local Delta = (Clamped - Bounds.StartAbsolutePosition) / math.max(ScreenScale.Scale, 0.001)
+        local Start = Bounds.StartPosition
+        local NextPosition = UDim2.new(
+            Start.X.Scale, Start.X.Offset + Delta.X,
+            Start.Y.Scale, Start.Y.Offset + Delta.Y
+        )
+        if Object.Position ~= NextPosition then
+            self.LastInternalPosition = NextPosition
+            self.Busy = true
+            Object.Position = NextPosition
+            self.Busy = false
+        end
         return Bounds
     end
 
