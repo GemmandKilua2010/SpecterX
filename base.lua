@@ -351,6 +351,7 @@ ActiveBase = Base
 
 local Destroyed = false
 local PublishedGlobals = {}
+local CloseCallbacks: {() -> any} = {}
 local OwnedRuntime = Genv.Runtime
 local OwnedLibraryRuntime = type(OwnedRuntime) == "table" and OwnedRuntime.Library
 local OwnedNotificationRuntime = type(OwnedRuntime) == "table" and OwnedRuntime.Notification
@@ -360,9 +361,20 @@ if type(OwnedRuntime) == "table" then
     OwnedEvents.LanguageChanged = OwnedRuntime.LanguageChanged
 end
 
+function Base:OnClose(Callback: () -> any): boolean
+    if Destroyed or type(Callback) ~= "function" then return false end
+    CloseCallbacks[#CloseCallbacks + 1] = Callback
+    return true
+end
+
 local function Cleanup()
     if Destroyed then return end
     Destroyed = true
+    for Index = #CloseCallbacks, 1, -1 do
+        local Success, Error = pcall(CloseCallbacks[Index])
+        if not Success then warn("[SpecterX] Close callback failed: " .. tostring(Error)) end
+    end
+    table.clear(CloseCallbacks)
     local ResetSuccess, ResetError = pcall(Hub.ResetGameSharedState, Hub)
     if not ResetSuccess then warn("[SpecterX] Failed to reset game connections: " .. tostring(ResetError)) end
 
