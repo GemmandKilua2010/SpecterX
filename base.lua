@@ -814,10 +814,6 @@ Base.Execute = function(_, ...)
     return Hub:Execute(...)
 end
 
-function Base:GenerateName(...)
-    return Hub:GenerateName(...)
-end
-
 function Base:Genv()
     return Genv
 end
