@@ -4,7 +4,6 @@
 --// Services
 
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local TextService = game:GetService("TextService")
@@ -27,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.5"
+		Version = "1.4.6"
 	},
 	Save = {},
 	Settings = {},
@@ -131,43 +130,11 @@ local function ToAssetContentId(Value)
     return "rbxassetid://" .. Id
 end
 
-local GuiImageCache = {}
-
 local function ResolveGuiImage(Value)
     local Id = NormalizeAssetId(Value)
     if Id == "" then return "" end
     if not Id then return type(Value) == "string" and Value or "" end
-
-    local Cached = GuiImageCache[Id]
-    if Cached then return Cached end
-
     return "rbxassetid://" .. Id
-end
-
-local function ResolveBackgroundImage(Value)
-    local Id = NormalizeAssetId(Value)
-    if Id == "" then return "" end
-    if not Id then return type(Value) == "string" and Value or "" end
-
-    local Cached = GuiImageCache[Id]
-    if Cached then return Cached end
-
-    local Content = "rbxassetid://" .. Id
-    local Success, Objects = pcall(game.GetObjects, game, Content)
-    if Success and type(Objects) == "table" then
-        for _, Object in ipairs(Objects) do
-            if typeof(Object) == "Instance" then
-                local Decal = Object:IsA("Decal") and Object or Object:FindFirstChildWhichIsA("Decal", true)
-                if Decal and Decal.Texture ~= "" then
-                    Content = Decal.Texture
-                end
-                pcall(Object.Destroy, Object)
-            end
-        end
-        GuiImageCache[Id] = Content
-    end
-
-    return Content
 end
 
 local BackgroundScaleTypes = {
@@ -1039,9 +1006,10 @@ end
 ScreenGui.Destroying:Connect(function()
     UISound:Destroy()
     if Library._BackgroundSettings then
-        Library._BackgroundSettings.Generation += 1
         Library._BackgroundSettings.Sync = nil
         Library._BackgroundSettings.Owner = nil
+        Library._BackgroundSettings.Frame = nil
+        Library._BackgroundSettings.Gradient = nil
     end
 
     for _, Connection in ipairs(RuntimeConnections) do
@@ -1129,6 +1097,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
     local ShouldCancel = type(Options.ShouldCancel) == "function" and Options.ShouldCancel or nil
     local Move = type(Options.Move) == "function" and Options.Move or nil
     local MoveTo = type(Options.MoveTo) == "function" and Options.MoveTo or nil
+    local MoveFromStart = type(Options.MoveFromStart) == "function" and Options.MoveFromStart or nil
     local PrepareMove = type(Options.PrepareMove) == "function" and Options.PrepareMove or nil
     local OnStop = type(Options.OnStop) == "function" and Options.OnStop or nil
 
@@ -1142,14 +1111,13 @@ local function MakeDrag(Instance: GuiObject, Options: any)
     local DragStart: Vector2? = nil
     local LastPointer: Vector2? = nil
     local CurrentPointer: Vector2? = nil
+    local StartPosition: UDim2? = nil
     local GrabOffset: Vector2? = nil
     local PassedThreshold = false
     local MovementThreshold = Threshold
     local MoveContext
     local MovementConnection: RBXScriptConnection? = nil
-    local FrameConnection: RBXScriptConnection? = nil
     local StateConnection: RBXScriptConnection? = nil
-    local PendingMovement = false
 
     local function IsAvailable()
         if not ScreenGui.Enabled or not Instance.Parent or not Handle.Parent then return false end
@@ -1168,11 +1136,6 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             UntrackConnection(MovementConnection)
             MovementConnection = nil
         end
-        if FrameConnection then
-            FrameConnection:Disconnect()
-            UntrackConnection(FrameConnection)
-            FrameConnection = nil
-        end
         if StateConnection then
             StateConnection:Disconnect()
             UntrackConnection(StateConnection)
@@ -1183,9 +1146,9 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         DragStart = nil
         LastPointer = nil
         CurrentPointer = nil
+        StartPosition = nil
         GrabOffset = nil
         PassedThreshold = false
-        PendingMovement = false
         MoveContext = nil
         -- Persist once per gesture instead of allocating and queuing a save each frame.
         if RememberPosition and OnStop then
@@ -1207,6 +1170,13 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             if (Pointer - DragStart).Magnitude < MovementThreshold then return end
             PassedThreshold = true
         end
+
+        if MoveFromStart and StartPosition then
+			if Pointer == LastPointer then return end
+			LastPointer = Pointer
+			MoveFromStart(Pointer - DragStart, StartPosition)
+			return
+		end
 
         if MoveTo and GrabOffset then
             if Pointer == LastPointer then return end
@@ -1252,9 +1222,9 @@ local function MakeDrag(Instance: GuiObject, Options: any)
         DragStart = Pointer
         LastPointer = Pointer
         MoveContext = PrepareMove and PrepareMove() or nil
+        StartPosition = Instance.Position
         GrabOffset = MoveTo and (Pointer - Instance.AbsolutePosition) or nil
         PassedThreshold = false
-        PendingMovement = false
         MovementThreshold = Input.UserInputType == Enum.UserInputType.Touch and math.max(Threshold, 6) or Threshold
         local function CheckInputState()
             if not Dragging then return end
@@ -1267,8 +1237,7 @@ local function MakeDrag(Instance: GuiObject, Options: any)
             end
         end
         StateConnection = TrackConnection(Input:GetPropertyChangedSignal("UserInputState"):Connect(CheckInputState))
-        -- Coalesce mouse events into one GUI position update per rendered frame.
-        -- Both connections exist only during an active drag.
+        -- The window follows the current pointer without a frame of queued latency.
         MovementConnection = TrackConnection(UserInputService.InputChanged:Connect(function(ChangedInput)
             if not Dragging then return end
             CheckInputState()
@@ -1283,11 +1252,6 @@ local function MakeDrag(Instance: GuiObject, Options: any)
                 return
             end
             CurrentPointer = Vector2.new(ChangedInput.Position.X, ChangedInput.Position.Y)
-            PendingMovement = true
-        end))
-        FrameConnection = TrackConnection(RunService.RenderStepped:Connect(function()
-            if not PendingMovement then return end
-            PendingMovement = false
             Update()
         end))
     end
@@ -1377,14 +1341,12 @@ end
 function Library._PositionSettings.GetBounds(Object: GuiObject, Padding: number, TopPadding: number?, Oversized: boolean?)
     local Origin, Available, Size = ScreenGui.AbsolutePosition, ScreenGui.AbsoluteSize, Object.AbsoluteSize
     local function Bounds(Start: number, Length: number, Extent: number, LeadingPadding: number, Vertical: boolean?)
+        if Oversized and Extent >= Length then
+            local Visible = math.min(Vertical and TopBarHeight * math.max(ScreenScale.Scale, 0.001) or 96,
+                Length / 2, Extent / 2)
+            return Start + Visible - Extent, Start + Length - Visible
+        end
         if Extent >= Length then
-            if Oversized then
-                if Vertical then
-                    local Header = math.min(Length, TopBarHeight * math.max(ScreenScale.Scale, 0.001))
-                    return Start + math.min(LeadingPadding, Length - Header), Start + Length - Header
-                end
-                return Start + Length - Extent, Start
-            end
             local Center = Start + (Length - Extent) / 2
             return Center, Center
         end
@@ -1480,6 +1442,18 @@ function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options:
             self.Busy = false
         end
         return Bounds
+    end
+
+    function State:MoveFromStart(Delta: Vector2, Start: UDim2)
+        if self.Destroyed or not Object.Parent then return end
+        local Offset = Delta / math.max(ScreenScale.Scale, 0.001)
+        local NextPosition = UDim2.new(Start.X.Scale, Start.X.Offset + Offset.X,
+            Start.Y.Scale, Start.Y.Offset + Offset.Y)
+        if Object.Position == NextPosition then return end
+        self.LastInternalPosition = NextPosition
+        self.Busy = true
+        Object.Position = NextPosition
+        self.Busy = false
     end
 
     function State:Remember()
@@ -2400,7 +2374,7 @@ function Library:GetBackgroundPresets()
     return Presets
 end
 
-Library._BackgroundSettings = {Generation = 0}
+Library._BackgroundSettings = {}
 
 function Library:GetBackgroundEnabled()
     return Library.Save.BackgroundEnabled ~= false
@@ -2415,36 +2389,29 @@ function Library:GetBackgroundTileSize()
 end
 
 function Library._BackgroundSettings.Apply(SkipSync)
+    local State = Library._BackgroundSettings
     local Id = Library:GetBackground()
     local Enabled = Library:GetBackgroundEnabled() and Id ~= "" and Library:GetBackgroundImageTransparency() < 100
     local Brightness = Library:GetBackgroundImageBrightness() / 100
-    for _, Entry in ipairs(Library.Instances) do
-        if Entry.Type == "Main" then
-            local Frame = Entry.Instance
-            Frame.Image = Enabled and (GuiImageCache[Id] or ToAssetContentId(Id)) or ""
-            Frame.ImageTransparency = Library:GetBackgroundImageTransparency() / 100
-            Frame.ImageColor3 = Color3.new(Brightness, Brightness, Brightness)
-            Frame.ScaleType = BackgroundScaleTypes[Library:GetBackgroundScale()]
-            Frame.TileSize = UDim2.fromOffset(Library:GetBackgroundTileSize(), Library:GetBackgroundTileSize())
-            -- A disabled gradient must reveal the theme surface, never default white.
-            Frame.BackgroundColor3 = Enabled and Theme["Color Hub 2"] or Color3.new(1, 1, 1)
-        elseif Entry.Type == "MainGradient" then
-            Entry.Instance.Enabled = not Enabled
-        end
+    local Frame = State.Frame
+    if Frame and Frame.Parent then
+        local Image = Enabled and ToAssetContentId(Id) or ""
+        local Transparency = Library:GetBackgroundImageTransparency() / 100
+        local Tint = Color3.new(Brightness, Brightness, Brightness)
+        local ScaleType = BackgroundScaleTypes[Library:GetBackgroundScale()]
+        local TileSize = UDim2.fromOffset(Library:GetBackgroundTileSize(), Library:GetBackgroundTileSize())
+        local BackgroundColor = Enabled and Theme["Color Hub 2"] or Color3.new(1, 1, 1)
+        if Frame.Image ~= Image then Frame.Image = Image end
+        if Frame.ImageTransparency ~= Transparency then Frame.ImageTransparency = Transparency end
+        if Frame.ImageColor3 ~= Tint then Frame.ImageColor3 = Tint end
+        if Frame.ScaleType ~= ScaleType then Frame.ScaleType = ScaleType end
+        if Frame.TileSize ~= TileSize then Frame.TileSize = TileSize end
+        if Frame.BackgroundColor3 ~= BackgroundColor then Frame.BackgroundColor3 = BackgroundColor end
     end
-    local Sync = Library._BackgroundSettings.Sync
+    local Gradient = State.Gradient
+    if Gradient and Gradient.Parent and Gradient.Enabled == Enabled then Gradient.Enabled = not Enabled end
+    local Sync = State.Sync
     if Sync and not SkipSync then Sync() end
-end
-
-function Library._BackgroundSettings.Resolve()
-    local State = Library._BackgroundSettings
-    State.Generation += 1
-    local Generation, Id = State.Generation, Library:GetBackground()
-    if Id == "" or GuiImageCache[Id] then return end
-    task.spawn(function()
-        ResolveBackgroundImage(Id)
-        if State.Generation == Generation and Library:GetBackground() == Id then State.Apply(true) end
-    end)
 end
 
 function Library:SetBackgroundEnabled(Value)
@@ -2473,7 +2440,6 @@ function Library:SetBackground(NewBackground, Preset)
     Library.Save.BackgroundEnabled = AssetId ~= ""
     QueueSettingsSave()
     Library._BackgroundSettings.Apply()
-    Library._BackgroundSettings.Resolve()
 
     return true
 end
@@ -2535,7 +2501,6 @@ function Library:ResetBackground()
     end
     QueueSettingsSave()
     Library._BackgroundSettings.Apply()
-    Library._BackgroundSettings.Resolve()
 end
 
 function Library._BackgroundSettings.CreateControls(ConfigTab, ExtraLabels)
@@ -2621,13 +2586,13 @@ function Library._BackgroundSettings.CreateControls(ConfigTab, ExtraLabels)
 
     State.Owner = ConfigTab
     State.Sync = function()
-        Controls.Enabled:SetEnabled(Library:GetBackgroundEnabled(), true)
-        Controls.Preset:Set(PresetName(), true)
-        Controls.Image:Set(Library:GetBackground(), true)
-        Controls.Transparency:SetValue(Library:GetBackgroundImageTransparency(), true)
-        Controls.Brightness:SetValue(Library:GetBackgroundImageBrightness(), true)
-        Controls.Scale:Set(Library:GetBackgroundScale(), true)
-        Controls.Tile:SetValue(Library:GetBackgroundTileSize(), true)
+        if Controls.Enabled:GetEnabled() ~= Library:GetBackgroundEnabled() then Controls.Enabled:SetEnabled(Library:GetBackgroundEnabled(), true) end
+        if Controls.Preset:Get() ~= PresetName() then Controls.Preset:Set(PresetName(), true) end
+        if Controls.Image:Get() ~= Library:GetBackground() then Controls.Image:Set(Library:GetBackground(), true) end
+        if Controls.Transparency:Get() ~= Library:GetBackgroundImageTransparency() then Controls.Transparency:SetValue(Library:GetBackgroundImageTransparency(), true) end
+        if Controls.Brightness:Get() ~= Library:GetBackgroundImageBrightness() then Controls.Brightness:SetValue(Library:GetBackgroundImageBrightness(), true) end
+        if Controls.Scale:Get() ~= Library:GetBackgroundScale() then Controls.Scale:Set(Library:GetBackgroundScale(), true) end
+        if Controls.Tile:Get() ~= Library:GetBackgroundTileSize() then Controls.Tile:SetValue(Library:GetBackgroundTileSize(), true) end
         Controls.Tile:Visible(Library:GetBackgroundScale() == "Tile")
     end
     State.Sync()
@@ -3202,17 +3167,18 @@ function Library:MakeWindow(Configs)
         ScaleType = BackgroundScaleTypes[Library.Save.BackgroundScale] or BackgroundScaleTypes[DefaultBackgroundScale],
     }), "Main")
     Library.MainFrame = MainFrame
+    Library._BackgroundSettings.Frame = MainFrame
     Library._MouseControl:Bind(MainFrame)
     local WindowPosition = Library._PositionSettings.Bind(MainFrame, "Window", {
         Center = true, Padding = GetResponsivePadding(), TopPadding = 0, Oversized = true
     })
-	InsertTheme(Create("UIGradient", MainFrame, {
+	local MainGradient = InsertTheme(Create("UIGradient", MainFrame, {
 		Color = ThemeBackgroundColors(),
 		Rotation = GradientRotation,
 		Enabled = (Library.Save.BackgroundImage or "") == ""
 	}), "MainGradient")
+    Library._BackgroundSettings.Gradient = MainGradient
     Library._BackgroundSettings.Apply()
-    Library._BackgroundSettings.Resolve()
 
 	Create("UISizeConstraint", MainFrame, {
 		MinSize = Vector2.new(0, 0),
@@ -3644,10 +3610,8 @@ function Library:MakeWindow(Configs)
 		MakeDrag(MainFrame, {
 			Handle = MainFrame,
 			Threshold = DragThreshold,
-			Move = function(Delta, Bounds) return WindowPosition:MoveBy(Delta, Bounds) end,
-			MoveTo = function(Target, Bounds) return WindowPosition:MoveGrabbedTo(Target, Bounds) end,
-			PrepareMove = function() return WindowPosition:GetDragBounds() end,
-			OnStop = function() WindowPosition:Remember() end,
+			MoveFromStart = function(Delta, Start) WindowPosition:MoveFromStart(Delta, Start) end,
+			OnStop = function() WindowPosition:Clamp(); WindowPosition:Remember() end,
 			CanStart = CanDragWindow,
 			GlobalInput = true,
 			ShouldCancel = function()
@@ -8990,6 +8954,8 @@ function Library:MakeWindow(Configs)
 			local Hovering, ValueHovering = false, false
 			local ActiveInput: InputObject? = nil
 			local DragStartValue: number? = nil
+			local DragBarX: number? = nil
+			local DragBarWidth: number? = nil
 			local WasScrolling: boolean? = nil
 			local MoveConnection: RBXScriptConnection? = nil
 			local EndConnection: RBXScriptConnection? = nil
@@ -9103,6 +9069,7 @@ function Library:MakeWindow(Configs)
 				if not Dragging then return end
 				Dragging = false
 				ActiveInput = nil
+				DragBarX, DragBarWidth = nil, nil
 				if MoveConnection then MoveConnection:Disconnect(); MoveConnection = nil end
 				if EndConnection then EndConnection:Disconnect(); EndConnection = nil end
 				if FocusConnection then FocusConnection:Disconnect(); FocusConnection = nil end
@@ -9113,9 +9080,9 @@ function Library:MakeWindow(Configs)
 				if Commit and Changed and not LiveUpdate and not Destroyed then Funcs:FireCallback(Callback, Value) end
 			end
 			local function UpdateFromPosition(ScreenX: number)
-				local Width = SliderBar.AbsoluteSize.X
+				local Width = DragBarWidth or SliderBar.AbsoluteSize.X
 				if Width <= 0 then return end
-				local Fraction = math.clamp((ScreenX - SliderBar.AbsolutePosition.X) / Width, 0, 1)
+				local Fraction = math.clamp((ScreenX - (DragBarX or SliderBar.AbsolutePosition.X)) / Width, 0, 1)
 				SetValue(Fraction == 1 and Max or Min + (Max - Min) * Fraction, not LiveUpdate)
 			end
 			local function BeginDrag(Input)
@@ -9126,6 +9093,7 @@ function Library:MakeWindow(Configs)
 				if not CanInteract() or not DragTarget.Visible then return end
 				Dragging = true
 				ActiveInput, DragStartValue, WasScrolling = Input, Value, Container.ScrollingEnabled
+				DragBarX, DragBarWidth = SliderBar.AbsolutePosition.X, SliderBar.AbsoluteSize.X
 				Container.ScrollingEnabled = false
 				RefreshInteraction()
 				UpdateFromPosition(Input.Position.X)
@@ -13755,6 +13723,7 @@ function Library:MakeWindow(Configs)
 				Options = Library:GetThemes(),
 				Default = Library:GetTheme(),
 				AllowNone = false,
+				CloseOnSelect = false,
 				Callback = function(Value)
 					if type(Value) == "string" then
 						Library:SetTheme(Value)
@@ -13772,6 +13741,7 @@ function Library:MakeWindow(Configs)
 				Options = LanguageOptions,
 				Default = CurrentLanguageName,
 				AllowNone = false,
+				CloseOnSelect = false,
 				Callback = function(Value)
 					local Code = CodeByName[tostring(Value)]
 					if Code then
