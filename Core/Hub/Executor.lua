@@ -73,4 +73,46 @@ function Executor.SharedState(title: string, gameName: string?): {[string]: any}
     return state
 end
 
+function Executor.ResetGameState(title: string, gameName: string): ()
+    local state = sharedStates[title] or shared[title]
+    if type(state) ~= "table" then return end
+
+    local public = state.Shared
+    if type(public) ~= "table" then
+        public = {}
+        state.Shared = public
+    end
+
+    local seen: {[any]: boolean} = {[state] = true, [public] = true}
+    for _, key in ipairs({"State", "Runtime", "API"}) do
+        local protected = state[key]
+        if type(protected) == "table" then seen[protected] = true end
+    end
+    for name, otherGame in pairs(public) do
+        if name ~= gameName and type(otherGame) == "table" then seen[otherGame] = true end
+    end
+
+    local function disconnect(value: any)
+        if typeof(value) == "RBXScriptConnection" then
+            pcall(value.Disconnect, value)
+        elseif type(value) == "table" and not seen[value] then
+            seen[value] = true
+            if value ~= state[gameName] and value ~= public[gameName]
+                and value.Connected == true and type(value.Disconnect) == "function" then
+                pcall(value.Disconnect, value)
+            end
+            for _, child in pairs(value) do disconnect(child) end
+        end
+    end
+
+    local direct = state[gameName]
+    local nested = public[gameName]
+    if type(direct) == "table" and not seen[direct] then disconnect(direct); table.clear(direct) end
+    if type(nested) == "table" and not seen[nested] then disconnect(nested); table.clear(nested) end
+
+    local fresh = {}
+    state[gameName] = fresh
+    public[gameName] = fresh
+end
+
 return Executor

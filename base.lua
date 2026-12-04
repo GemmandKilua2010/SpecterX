@@ -363,6 +363,8 @@ end
 local function Cleanup()
     if Destroyed then return end
     Destroyed = true
+    local ResetSuccess, ResetError = pcall(Hub.ResetGameSharedState, Hub)
+    if not ResetSuccess then warn("[SpecterX] Failed to reset game connections: " .. tostring(ResetError)) end
 
     for _, Entry in ipairs(PublishedGlobals) do
         for Index, Environment in ipairs(Entry.Environments) do

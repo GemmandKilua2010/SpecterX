@@ -291,6 +291,11 @@ function Main:GetSharedState()
 end
 Main.GetGenv = Main.GetSharedState
 
+function Main:ResetGameSharedState()
+    local Title = tostring(Configs.title or "Hub")
+    Executor.ResetGameState(Title, CurrentGame and CurrentGame.Name or "Universal")
+end
+
 function Main:GetExecutorGlobal(Name)
     return GetGlobal(Name)
 end
