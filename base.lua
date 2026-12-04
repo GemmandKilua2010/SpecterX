@@ -1,19 +1,20 @@
---// Services
+--!strict
 
+--// Services
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 
 --// Bootstrap
 
 local CONFIG_URL = "https://raw.githubusercontent.com/GemmandKilua2010/SpecterX/refs/heads/main/Core/config.lua"
-local ConfigData = assert(loadstring(game:HttpGet(CONFIG_URL .. "?sx=" .. HttpService:GenerateGUID(false))))()
+local ConfigData: any = assert(loadstring((game :: any):HttpGet(CONFIG_URL .. "?sx=" .. HttpService:GenerateGUID(false))))()
 
 --// Repository
 
 local Repository = ConfigData.Repository or {}
-local RepositoryAuthor = tostring(assert(Repository.Author, "Repository.Author is required."))
-local RepositoryName = tostring(assert(Repository.RepositoryName, "Repository.RepositoryName is required."))
-local RepositoryBranch = tostring(assert(Repository.Branch, "Repository.Branch is required."))
+local RepositoryAuthor = tostring((assert(Repository.Author, "Repository.Author is required.")))
+local RepositoryName = tostring((assert(Repository.RepositoryName, "Repository.RepositoryName is required.")))
+local RepositoryBranch = tostring((assert(Repository.Branch, "Repository.Branch is required.")))
 local BaseUrl = ("https://raw.githubusercontent.com/%s/%s/refs/heads/%s/"):format(
     RepositoryAuthor,
     RepositoryName,
@@ -22,9 +23,9 @@ local BaseUrl = ("https://raw.githubusercontent.com/%s/%s/refs/heads/%s/"):forma
 
 --// Modules and hub
 
-local ModulesChunk = assert(loadstring(game:HttpGet(BaseUrl .. "Core/Modules/init.lua?sx=" .. HttpService:GenerateGUID(false))))
-local Modules = ModulesChunk()(BaseUrl, ConfigData.Runtime)
-local Hub = assert(Modules:Load("Core/Modules/Hub/script.lua", nil, nil, ConfigData, BaseUrl, Modules), "Hub could not be loaded.")
+local ModulesChunk = assert(loadstring((game :: any):HttpGet(BaseUrl .. "Core/Bootstrap/ModuleLoader.lua?sx=" .. HttpService:GenerateGUID(false))))
+local Modules: any = ModulesChunk()(BaseUrl, ConfigData.Runtime)
+local Hub: any = assert(Modules:Load("Core/Hub/init.lua", nil, nil, ConfigData, BaseUrl, Modules), "Hub could not be loaded.")
 
 --// Global
 
@@ -33,7 +34,7 @@ Genv.State = Genv.State or {}
 
 local function FormatKickReason(Reason)
     local Title = tostring(ConfigData.Title or "Hub")
-    Title = Title:gsub("%c", " "):gsub("%s+", " "):match("^%s*(.-)%s*$")
+    Title = Title:gsub("%c", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
     if Title == "" then
         Title = "Hub"
     end
@@ -43,7 +44,7 @@ local function FormatKickReason(Reason)
     if type(Translated) == "string" then
         Message = Translated
     end
-    Message = Message:gsub("%c", " "):gsub("%s+", " "):match("^%s*(.-)%s*$")
+    Message = Message:gsub("%c", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
     if Message == "" then
         Message = "Disconnected."
     end
@@ -111,7 +112,7 @@ end
 
 --// Whitelist
 
-local WhitelistEntries = Hub:LoadRequire("Core/Modules/whitelist.lua")
+local WhitelistEntries = Hub:LoadRequire("Core/Data/whitelist.lua")
 local WhitelistManager
 local WhitelistSession = Genv.State.WhitelistSession
 if type(WhitelistSession) ~= "table" or WhitelistSession.JobId ~= game.JobId or WhitelistSession.PlaceId ~= game.PlaceId then
@@ -120,7 +121,7 @@ end
 
 if type(WhitelistEntries) == "table" then
     WhitelistManager = Hub:LoadRequire(
-        "Core/Modules/Hub/Whitelist/script.lua",
+        "Core/Hub/Whitelist.lua",
         nil,
         nil,
         WhitelistEntries,
@@ -202,7 +203,7 @@ if ConfigData.Whitelist == true then
     WhitelistManager:ObserveAccess(RevokeLocalAccess)
 end
 
-local Addons = Hub:LoadRequire("Core/Modules/Hub/Addon/script.lua", nil, nil, Hub, ConfigData)
+local Addons = Hub:LoadRequire("Core/Hub/Addon.lua", nil, nil, Hub, ConfigData)
 Addons = type(Addons) == "table" and Addons or {}
 
 -- Load addon locale codes before resolving the saved language preference.
@@ -244,7 +245,7 @@ UseLoader = UseLoader == nil and Config("LoadingScreen") or UseLoader
 local Loader
 
 if UseLoader then
-    Loader = Load("Core/Modules/Hub/Loader/script.lua")
+    Loader = Load("Core/Hub/Loader.lua")
 
     if type(Loader) == "table" and type(Loader.Run) == "function" then
         local Success = Loader:Run({
@@ -269,21 +270,21 @@ local IconsLoaded = false
 local IconsReady = Hub:CreateInstance("BindableEvent")
 
 task.spawn(function()
-    Icons = Load("Core/Library/Assets/icons.lua")
+    Icons = Load("Core/Assets/icons.lua")
     IconsLoaded = true
     IconsReady:Fire()
 end)
 
 --// Modules
 
-local Notify = Load("Core/Modules/Hub/Notification/script.lua", nil, nil, Hub, ConfigData)
+local Notify = Load("Core/Hub/Notification.lua", nil, nil, Hub, ConfigData)
 if type(Notify) ~= "table" then
     Notify = {}
 end
 
 --// Library
 
-local Lib = Load("Core/Library/lib.lua", nil, nil, Hub, ConfigData)
+local Lib = Load("Core/Library/init.lua", nil, nil, Hub, ConfigData)
 
 if not IconsLoaded then
     IconsReady.Event:Wait()
@@ -333,7 +334,7 @@ end
 
 --// Base
 
-local Base = {
+local Base: any = {
     Library = Lib,
     Addons = Addons,
 
@@ -614,7 +615,7 @@ Base.DeleteFile = function(_, ...)
     return Hub:DeleteFile(...)
 end
 
-local function ResolveDataPath(Path)
+local function ResolveDataPath(Path: any): (string?, string?)
     if type(Path) ~= "string" or Path:gsub("%s", "") == "" then
         return nil, "Invalid data path."
     end
@@ -656,7 +657,7 @@ Base.Save = function(_, Path, Value)
     return Hub:CreateFile(DataPath, Content)
 end
 
-Base.Load = function(_, Path)
+Base.Load = function(_: any, Path: any): (any, string?)
     local DataPath, PathError = ResolveDataPath(Path)
     if not DataPath then
         return nil, PathError
@@ -676,12 +677,12 @@ Base.Load = function(_, Path)
     return Content, DataPath
 end
 
-local function ParseDataSelector(Selector)
+local function ParseDataSelector(Selector: any): ({string | number}?, string?)
     if type(Selector) ~= "string" or Selector == "" then
         return {}
     end
 
-    local Parts = {}
+    local Parts: {string | number} = {}
     local Position = 1
     while Position <= #Selector do
         local Character = Selector:sub(Position, Position)
@@ -691,7 +692,7 @@ local function ParseDataSelector(Selector)
             local Remaining = Selector:sub(Position)
             local NumberBracket = Remaining:match("^(%[%d+%])")
             if NumberBracket then
-                Parts[#Parts + 1] = tonumber(NumberBracket:sub(2, -2))
+                Parts[#Parts + 1] = tonumber(NumberBracket:sub(2, -2)) :: number
                 Position += #NumberBracket
             else
                 local StringBracket = Remaining:match('^(%[%s*".-"%s*%])')
@@ -701,7 +702,7 @@ local function ParseDataSelector(Selector)
                 end
                 local Key = StringBracket:match('^%[%s*"(.-)"%s*%]')
                     or StringBracket:match("^%[%s*'(.-)'%s*%]")
-                Parts[#Parts + 1] = Key
+                Parts[#Parts + 1] = Key :: string
                 Position += #StringBracket
             end
         else
@@ -800,7 +801,11 @@ end
 local VersionConfig = type(ConfigData.Version) == "table" and ConfigData.Version or {}
 local CurrentVersion = tostring(VersionConfig.Current or "unknown")
 local RunningVersion = tostring(Lib.Info and Lib.Info.Version or "unknown")
-local VersionInfo = {
+type VersionInfoState = {
+    Version: string, LatestVersion: string, Branch: string, Status: string,
+    CheckedAt: number?, Outdated: boolean, NotifiedOutdated: boolean
+}
+local VersionInfo: VersionInfoState = {
     Version = RunningVersion,
     LatestVersion = CurrentVersion,
     Branch = RepositoryBranch,
@@ -842,10 +847,10 @@ local function NotifyOutdatedVersion()
     end
 end
 
-local function ParseSemanticVersion(Value)
+local function ParseSemanticVersion(Value: any): {number}?
     local Major, Minor, Patch = tostring(Value):match("^v?(%d+)%.(%d+)%.(%d+)$")
     if not Major then return nil end
-    return {tonumber(Major), tonumber(Minor), tonumber(Patch)}
+    return {tonumber(Major) :: number, tonumber(Minor) :: number, tonumber(Patch) :: number}
 end
 
 local function IsOutdated(Running, Latest)
@@ -857,7 +862,8 @@ local function IsOutdated(Running, Latest)
 
     for Index = 1, 3 do
         if RunningParts[Index] ~= LatestParts[Index] then
-            return RunningParts[Index] < LatestParts[Index]
+            local RunningPart, LatestPart = RunningParts[Index], LatestParts[Index]
+            return RunningPart ~= nil and LatestPart ~= nil and RunningPart < LatestPart
         end
     end
     return false
@@ -882,8 +888,8 @@ local function CheckForUpdates()
     return true
 end
 
-function Base:CheckForUpdates(Force)
-    return CheckForUpdates(Force == true)
+function Base:CheckForUpdates()
+    return CheckForUpdates()
 end
 
 --// Global developer API
@@ -950,7 +956,7 @@ end
 Genv.State.Loading = false
 
 if VersionConfig.WarnWhenOutdated ~= false then
-    CheckForUpdates(false)
+    CheckForUpdates()
 end
 
 --// Return

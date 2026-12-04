@@ -1,4 +1,5 @@
-local Entries, Session = ...
+--!strict
+local Entries: any, Session: any = ...
 local Players = game:GetService("Players")
 
 assert(type(Entries) == "table", "Whitelist entries must be a table.")
@@ -10,43 +11,46 @@ for _, Key in ipairs({"ById", "ByName", "GroupsById", "GroupsByName", "Expiratio
     end
 end
 
-local ById, ByName = {}, {}
-local IdToName, NameToId = {}, {}
+local ById: any, ByName: any = {}, {}
+local IdToName: {[number]: string}, NameToId: {[string]: number} = {}, {}
 local Order = {"Owner", "Admin", "VIP", "Member"}
 local Ranks = {owner = 1, admin = 2, vip = 3, member = 4}
-local CurrentTimer, OnAccessLost
+local CurrentTimer: thread? = nil
+local OnAccessLost: ((string) -> ())? = nil
 local Destroyed = false
 
-local function NormalizeId(Value)
+local function NormalizeId(Value: any): number?
     if type(Value) ~= "number" and type(Value) ~= "string" then return nil end
     if type(Value) == "string" and not Value:match("^%d+$") then return nil end
     local Id = tonumber(Value)
     if Id and Id > 0 and Id <= 9007199254740991 and Id % 1 == 0 then return Id end
+    return nil
 end
 
-local function NormalizeName(Value)
+local function NormalizeName(Value: any): string?
     if type(Value) ~= "string" then return nil end
     local Name = Value:match("^%s*(.-)%s*$")
-    if Name ~= "" and not Name:match("^%d+$") and Name:match("^[%w_]+$") then
+    if Name and Name ~= "" and not Name:match("^%d+$") and Name:match("^[%w_]+$") then
         return string.lower(Name)
     end
+    return nil
 end
 
-local function NormalizeGroup(Value)
+local function NormalizeGroup(Value: any): (string?, string?)
     if type(Value) ~= "string" then return nil end
     local Name = Value:match("^%s*(.-)%s*$")
-    if Name == "" then return nil end
+    if not Name or Name == "" then return nil, nil end
     local Key = string.lower(Name)
     return Key, Order[Ranks[Key]] or Name
 end
 
-local function Remember(Id, Name)
+local function Remember(Id: number?, Name: string?)
     if Id and Name then
         IdToName[Id], NameToId[Name] = Name, Id
     end
 end
 
-local function ResolvePlayer(Input)
+local function ResolvePlayer(Input: any): (number?, string?)
     if typeof(Input) == "Instance" then
         if not Input:IsA("Player") then return nil, nil end
         local Id, Name = NormalizeId(Input.UserId), NormalizeName(Input.Name)
@@ -75,6 +79,7 @@ local function ResolvePlayer(Input)
             end
         end
     else
+        if Name == nil then return nil, nil end
         Id = NameToId[Name]
         if not Id then
             for _, Player in ipairs(Players:GetPlayers()) do
@@ -108,19 +113,19 @@ for Key, Entry in pairs(Entries) do
     end
 end
 
-local function ParseTime(Value, CacheKey)
+local function ParseTime(Value: any, CacheKey: string?): (number?, boolean)
     if Value == nil then return nil, true end
     if type(Value) ~= "string" and type(Value) ~= "number" then return nil, false end
 
     local Text = tostring(Value)
     local Day, Month, Year = Text:match("^(%d%d?)/(%d%d?)/(%d%d%d%d)$")
     if Day then
-        Day, Month, Year = tonumber(Day), tonumber(Month), tonumber(Year)
-        local Success, Date = pcall(DateTime.fromUniversalTime, Year, Month, Day, 23, 59, 59)
+        local DayNumber, MonthNumber, YearNumber = assert(tonumber(Day)), assert(tonumber(Month)), assert(tonumber(Year))
+        local Success, Date = pcall(DateTime.fromUniversalTime, YearNumber, MonthNumber, DayNumber, 23, 59, 59)
         if not Success then return nil, false end
-        local Parts = Date:ToUniversalTime()
-        if Parts.Year ~= Year or Parts.Month ~= Month or Parts.Day ~= Day then return nil, false end
-        return Date.UnixTimestamp + 1, true
+        local Parts = (Date :: DateTime):ToUniversalTime() :: any
+        if Parts.Year ~= YearNumber or Parts.Month ~= MonthNumber or Parts.Day ~= DayNumber then return nil, false end
+        return (Date :: DateTime).UnixTimestamp + 1, true
     end
 
     local Seconds
@@ -130,12 +135,12 @@ local function ParseTime(Value, CacheKey)
         local Minutes, Sec = Text:match("^(%d+):(%d%d)$")
         local Hours, Mins, S = Text:match("^(%d+):(%d%d):(%d%d)$")
         local Quantity, Unit = Text:match("^(%d+)([smhd])$")
-        if Minutes and tonumber(Sec) < 60 then
-            Seconds = tonumber(Minutes) * 60 + tonumber(Sec)
-        elseif Hours and tonumber(Mins) < 60 and tonumber(S) < 60 then
-            Seconds = tonumber(Hours) * 3600 + tonumber(Mins) * 60 + tonumber(S)
-        elseif Quantity then
-            Seconds = tonumber(Quantity) * ({s = 1, m = 60, h = 3600, d = 86400})[Unit]
+        if Minutes and (tonumber(Sec) or 60) < 60 then
+            Seconds = (tonumber(Minutes) or 0) * 60 + (tonumber(Sec) or 0)
+        elseif Hours and (tonumber(Mins) or 60) < 60 and (tonumber(S) or 60) < 60 then
+            Seconds = (tonumber(Hours) or 0) * 3600 + (tonumber(Mins) or 0) * 60 + (tonumber(S) or 0)
+        elseif Quantity and Unit then
+            Seconds = (tonumber(Quantity) or 0) * ({s = 1, m = 60, h = 3600, d = 86400})[Unit]
         end
     end
     if not Seconds or Seconds ~= Seconds or Seconds < 0 or Seconds == math.huge or Seconds > 315576000000 then
@@ -151,12 +156,12 @@ local function ParseTime(Value, CacheKey)
     return os.time() + Seconds, true
 end
 
-local function ActiveTime(Time, Key)
+local function ActiveTime(Time: any, Key: string?): boolean
     local Deadline, Valid = ParseTime(Time, Key)
     return Valid and (not Deadline or os.time() < Deadline)
 end
 
-local function ActiveOverride(Value)
+local function ActiveOverride(Value: any): any
     if type(Value) == "table" then
         if Value.ExpiresAt and os.time() >= Value.ExpiresAt then return nil end
         return Value.Value
@@ -164,11 +169,11 @@ local function ActiveOverride(Value)
     return Value
 end
 
-local function EntryActive(Entry, Key)
+local function EntryActive(Entry: any, Key: string): boolean
     return Entry == true or (type(Entry) == "table" and ActiveTime(Entry.Time, Key .. ":entry:" .. tostring(Entry.Time)))
 end
 
-local function GetAllowed(Id, Name)
+local function GetAllowed(Id: number?, Name: string?): boolean
     local OverrideId = Id and ActiveOverride(Session.ById[Id])
     local OverrideName = Name and ActiveOverride(Session.ByName[Name])
     if OverrideId == false or OverrideName == false then return false end
@@ -177,16 +182,16 @@ local function GetAllowed(Id, Name)
         or (Name and EntryActive(ByName[Name], "name:" .. Name)) or false
 end
 
-local function IncludeGroup(Result, Name, Value, Key)
+local function IncludeGroup(Result: {[string]: string}, Name: any, Value: any, Key: string)
     local Group, Label = NormalizeGroup(Name)
     if not Group then return end
     if Value == true or (type(Value) == "table" and Value.Enabled ~= false
         and ActiveTime(Value.Time, Key .. ":" .. Group .. ":" .. tostring(Value.Time))) then
-        Result[Group] = Label
+        Result[Group] = Label or Group
     end
 end
 
-local function AddConfiguredGroups(Result, Entry, Key)
+local function AddConfiguredGroups(Result: {[string]: string}, Entry: any, Key: string)
     if type(Entry) ~= "table" or not EntryActive(Entry, Key) then return end
 
     if type(Entry.Group) == "string" then
@@ -210,7 +215,7 @@ local function AddConfiguredGroups(Result, Entry, Key)
     end
 end
 
-local function GetGroups(Id, Name)
+local function GetGroups(Id: number?, Name: string?): {[string]: string}
     local Groups = {member = "Member"}
     if Id then AddConfiguredGroups(Groups, ById[Id], "id:" .. Id) end
     if Name then AddConfiguredGroups(Groups, ByName[Name], "name:" .. Name) end
@@ -231,8 +236,8 @@ local function GetGroups(Id, Name)
     return Groups
 end
 
-local function SortedGroups(Groups)
-    local Keys = {}
+local function SortedGroups(Groups: {[string]: string}): {string}
+    local Keys: {string} = {}
     for Key in pairs(Groups) do Keys[#Keys + 1] = Key end
     table.sort(Keys, function(A, B)
         local RankA, RankB = Ranks[A] or math.huge, Ranks[B] or math.huge
@@ -253,20 +258,20 @@ for Name in pairs(ByName) do
     GetGroups(nil, Name)
 end
 
-local function HasProtectedConfiguredRole(Id, Name)
+local function HasProtectedConfiguredRole(Id: number?, Name: string?): boolean
     local Configured = {}
     if Id then AddConfiguredGroups(Configured, ById[Id], "id:" .. Id) end
     if Name then AddConfiguredGroups(Configured, ByName[Name], "name:" .. Name) end
     return Configured.owner ~= nil or Configured.admin ~= nil
 end
 
-local function HasUnknownIdentity(Id, Name)
+local function HasUnknownIdentity(Id: number?, Name: string?): boolean
     if Id and not Name and next(ByName) ~= nil then return true end
     if Name and not Id and next(ById) ~= nil then return true end
     return false
 end
 
-local function Can(Act, TargetId, TargetName, DesiredGroup)
+local function Can(Act: string, TargetId: number?, TargetName: string?, DesiredGroup: any?): boolean
     local CallerId, CallerName = ResolvePlayer(Players.LocalPlayer)
     if not GetAllowed(CallerId, CallerName) then return false end
 
@@ -297,9 +302,9 @@ local function GetLocalAccess()
     return GetAllowed(Id, Name)
 end
 
-local Manager = {}
+local Manager: any = {}
 
-local function Refresh(Reason)
+local function Refresh(Reason: string?)
     if Destroyed then return end
     if OnAccessLost and not GetLocalAccess() then
         if CurrentTimer then
@@ -415,20 +420,20 @@ function Manager:CanAccessAdminHub()
     return self:Permission("AdminHub")
 end
 
-local function SetWhitelist(Input, Allowed, Time)
+local function SetWhitelist(Input: any, Allowed: any, Time: any): (boolean, string?)
     local Id, Name = ResolvePlayer(Input)
     if not Id and not Name then return false, "Invalid player" end
     if not Can("ManageWhitelist", Id, Name) then return false, "Permission denied" end
     local Deadline, Valid = ParseTime(Time)
     if not Valid then return false, "Invalid Time" end
-    local Value
+    local Value: any
     if Allowed ~= nil then
         Value = Time == nil and Allowed or {Value = Allowed, ExpiresAt = Deadline}
     end
     if Id then Session.ById[Id] = Value end
     if Name then Session.ByName[Name] = Value end
     Refresh(Allowed == false and "revoked" or "changed")
-    return true
+    return true, nil
 end
 
 function Manager:AddWhitelist(Input, Time)
@@ -443,7 +448,7 @@ function Manager:ResetWhitelist(Input)
     return SetWhitelist(Input, nil)
 end
 
-local function SetGroup(Input, Group, Enabled, Time)
+local function SetGroup(Input: any, Group: any, Enabled: boolean, Time: any): (boolean, string?)
     local Key, Label = NormalizeGroup(Group)
     if not Key then return false, "Invalid group" end
     local Id, Name = ResolvePlayer(Input)
@@ -451,7 +456,7 @@ local function SetGroup(Input, Group, Enabled, Time)
     if not Can("ManageGroups", Id, Name, Group) then return false, "Permission denied" end
     local Deadline, Valid = ParseTime(Time)
     if not Valid then return false, "Invalid Time" end
-    local Value = Time == nil and (Enabled and Label or false) or {Value = Enabled and Label or false, ExpiresAt = Deadline}
+    local Value: any = Time == nil and (Enabled and Label or false) or {Value = Enabled and Label or false, ExpiresAt = Deadline}
     local function Apply(Store, Identity)
         if not Identity then return end
         Store[Identity] = type(Store[Identity]) == "table" and Store[Identity] or {}
@@ -460,7 +465,7 @@ local function SetGroup(Input, Group, Enabled, Time)
     Apply(Session.GroupsById, Id)
     Apply(Session.GroupsByName, Name)
     Refresh("changed")
-    return true
+    return true, nil
 end
 
 function Manager:AddGroup(Input, Group, Time)
@@ -478,7 +483,7 @@ function Manager:ResetGroups(Input)
     if Id then Session.GroupsById[Id] = nil end
     if Name then Session.GroupsByName[Name] = nil end
     Refresh("changed")
-    return true
+    return true, nil
 end
 
 function Manager:WhitelistInfo(Input)

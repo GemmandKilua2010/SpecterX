@@ -8,7 +8,7 @@ local LEGACY_PATH = "Library/Toggle/keybinds.json"
 local values: {[string]: string} = {}
 local validKeys: {[string]: string} = {none = "None"}
 for _, key in ipairs(Enum.KeyCode:GetEnumItems()) do
-    if key ~= Enum.KeyCode.Unknown then validKeys[key.Name:lower()] = key.Name end
+    if key.Name ~= "Unknown" then validKeys[key.Name:lower()] = key.Name end
 end
 
 local function read(path: string): {[string]: any}?

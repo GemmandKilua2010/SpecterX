@@ -1,3 +1,4 @@
+--!strict
 --// Services
 
 local Players = game:GetService("Players")
@@ -11,7 +12,7 @@ local InjectedConfig, InjectedBaseUrl, Modules = ...
 --// Variables
 
 local Lower = string.lower
-local Regions = setmetatable({}, {__mode = "k"})
+local Regions: {[Player]: string} = setmetatable({}, {__mode = "k"}) :: any
 
 local RNG = Random.new()
 local Chars = table.create(62)
@@ -24,7 +25,7 @@ end
 
 local BASE_URL = assert(type(InjectedBaseUrl) == "string" and InjectedBaseUrl, "Bootstrap base URL is required.")
 assert(type(Modules) == "table" and type(Modules.Load) == "function", "Module initializer is required.")
-local Executor = assert(Modules:Load("Core/Modules/Hub/Executor/script.lua"), "Executor references could not be loaded.")
+local Executor = assert(Modules:Load("Core/Hub/Executor.lua"), "Executor references could not be loaded.")
 local GetGlobal = Executor.Get
 local function LoadRequire(Url, Base, Retries, ...)
     return Modules:Load(Url, Base, Retries, ...)
@@ -77,7 +78,7 @@ local function GetWorkspaceRoot()
     return Title ~= "" and Title or "Hub"
 end
 
-local function NormalizeWorkspacePath(Path)
+local function NormalizeWorkspacePath(Path: any): string?
     local Parts = {}
 
     for Part in NormalizePath(Path):gmatch("[^/]+") do
@@ -91,7 +92,7 @@ local function NormalizeWorkspacePath(Path)
     return table.concat(Parts, "/")
 end
 
-local function ResolveWorkspacePath(Path)
+local function ResolveWorkspacePath(Path: any): string?
     local Root = GetWorkspaceRoot()
     local Relative = NormalizeWorkspacePath(Path)
 
@@ -158,16 +159,17 @@ local Configs = BuildLookup(InjectedConfig)
 local Games = LoadRequire("Games/games.lua")
 Games = type(Games) == "table" and Games or {}
 
-local function AsGame(Entry)
+local function AsGame(Entry: any): any?
     if type(Entry) == "table" and type(Entry.Name) == "string" and Entry.Name ~= "" then
         return Entry
     end
     if type(Entry) == "string" and Entry ~= "" then
         return {Name = Entry}
     end
+    return nil
 end
 
-local function ResolveGame(PlaceId, GameId)
+local function ResolveGame(PlaceId: any?, GameId: any?): any?
     PlaceId = tonumber(PlaceId) or game.PlaceId
     GameId = tonumber(GameId) or game.GameId
 
@@ -185,12 +187,13 @@ local function ResolveGame(PlaceId, GameId)
             end
         end
     end
+    return nil
 end
 
 local CurrentGame = ResolveGame()
 
 local Translation = LoadRequire(
-    "Core/Modules/Hub/Translation/script.lua",
+    "Core/Hub/Translation.lua",
     nil,
     nil,
     BASE_URL,
@@ -245,7 +248,7 @@ end
 
 --// Main Module
 
-local Main = {}
+local Main: any = {}
 
 --// Require
 
@@ -308,13 +311,13 @@ end
 
 --// Runtime
 
-local function GetRuntime(Self)
+local function GetRuntime(Self: any): any
     local Genv = Self:GetSharedState()
     Genv.Runtime = Genv.Runtime or {}
     return Genv.Runtime
 end
 
-local function CreateRuntimeFolder(Self, Parent)
+local function CreateRuntimeFolder(Self: any, Parent: Instance): Instance?
     local Folder = Self:CreateInstance("Folder", {Archivable = false})
     local Success = pcall(function()
         Folder.Parent = Parent
@@ -344,7 +347,9 @@ function Main:GetGuiContainer()
     local Success, RobloxGui = pcall(CoreGui.FindFirstChild, CoreGui, "RobloxGui")
     if not Success then RobloxGui = nil end
     if not RobloxGui then
-        Success, RobloxGui = pcall(CoreGui.WaitForChild, CoreGui, "RobloxGui", 1)
+        Success, RobloxGui = pcall(function()
+            return CoreGui:WaitForChild("RobloxGui", 1)
+        end)
         if not Success then RobloxGui = nil end
     end
 
@@ -357,17 +362,17 @@ function Main:GetGuiContainer()
     return LibraryRuntime.GuiContainer
 end
 
-local function ResolveLanguage(Config, Value)
+local function ResolveLanguage(Config: any, Value: any): string?
     if type(Config) ~= "table" then
         return nil
     end
 
     local Names = type(Config.Names) == "table" and Config.Names or {}
-    local function Normalize(Item)
+    local function Normalize(Item: any): string
         return Lower(tostring(Item or "")):gsub("^%s+", ""):gsub("%s+$", ""):gsub("_", "-")
     end
     local Target = Normalize(Value)
-    local function FindCode(Candidate)
+    local function FindCode(Candidate: any): string?
         local Normalized = Normalize(Candidate)
         for Code, Name in pairs(Names) do
             if Normalize(Code) == Normalized or Normalize(Name) == Normalized then
@@ -453,7 +458,7 @@ function Main:SetLanguage(Language)
     Runtime.Language = Resolved
 
     if typeof(Runtime.LanguageChanged) == "Instance" then
-        Runtime.LanguageChanged:Fire(Resolved)
+        (Runtime.LanguageChanged :: BindableEvent):Fire(Resolved)
     end
 
     return true, Resolved
@@ -521,7 +526,7 @@ function Main:SetTheme(Name)
     Runtime.Theme = Name
 
     if typeof(Runtime.ThemeChanged) == "Instance" then
-        Runtime.ThemeChanged:Fire(Name, Themes[Name])
+        (Runtime.ThemeChanged :: BindableEvent):Fire(Name, Themes[Name])
     end
 
     return true, Name
@@ -570,12 +575,19 @@ function Main:FileExists(Path)
     local IsFile = GetGlobal("isfile")
     local Resolved = ResolveWorkspacePath(Path)
 
-    if type(IsFile) ~= "function" or not Resolved then
+    if not Resolved then
         return false
     end
 
-    local Success, Result = pcall(IsFile, Resolved)
-    return Success and Result == true
+    if type(IsFile) == "function" then
+        local Success, Result = pcall(IsFile, Resolved)
+        if Success then return Result == true end
+    end
+
+    local ReadFile = GetGlobal("readfile")
+    if type(ReadFile) ~= "function" then return false end
+    local Success = pcall(ReadFile, Resolved)
+    return Success
 end
 
 function Main:CreateFile(Path, Content)
@@ -676,7 +688,7 @@ end
 --// Utility
 
 function Main:CreateInstance(Class, Properties, Children)
-    local Object = Instance.new(Class)
+    local Object: any = Instance.new(Class)
     Object.Name = self:GenerateName(12)
     if Class == "UIListLayout" then
         Object.SortOrder = Enum.SortOrder.LayoutOrder
@@ -739,7 +751,7 @@ function Main:SetClipboard(Text)
     end
 
     local Success, Error = pcall(Clipboard, tostring(Text or ""))
-    return Success, Success and nil or Error
+    return Success, if Success then nil else Error
 end
 
 function Main:Compile(Source, ChunkName)

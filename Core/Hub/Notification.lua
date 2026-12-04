@@ -1,3 +1,4 @@
+--!strict
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
@@ -5,7 +6,7 @@ local TextService = game:GetService("TextService")
 
 --// Context
 
-local Hub, RootConfig = ...
+local Hub: any, _RootConfig: any = ...
 
 --// Runtime
 
@@ -28,10 +29,10 @@ local function GenerateName(Length)
 
     return table.concat(Parts)
 end
-local Notify = {}
-local Controller = {}
+local Notify: any = {}
+local Controller: any = {}
 Controller.__index = Controller
-local Config = {
+local Config: any = {
     Width = 320,
     MinWidth = 220,
     MaxGrowWidth = 460,
@@ -104,8 +105,8 @@ local configKeys = {}
 for key in pairs(Config) do
     configKeys[key:lower()] = key
 end
-local function new(class, parent, props)
-    local obj = Instance.new(class)
+local function new(class: string, parent: any, props: {[string]: any}): any
+    local obj: any = Instance.new(class)
 
     for k, v in pairs(props) do
         if k ~= "Name" then
@@ -125,12 +126,12 @@ local function RandomizeTree(Root)
         Descendant.Name = GenerateName(12)
     end
 end
-local function copy(t)
+local function copy(t: any): any
     local r = {}
     for k, v in pairs(t) do r[k] = type(v) == "table" and copy(v) or v end
     return r
 end
-local function merge(a, b)
+local function merge(a: any, b: any): any
     local r = copy(a)
     for k, v in pairs(b or {}) do
         if type(v) == "table" and type(r[k]) == "table" then
@@ -164,7 +165,7 @@ end
 local function cancelTween(tween)
     if tween then pcall(tween.Cancel, tween) end
 end
-local function asset(value)
+local function asset(value: any): string?
     if value == nil or value == false or value == true or value == "" then return nil end
     if type(value) == "number" then return "rbxassetid://" .. math.floor(value) end
     return tostring(value)
@@ -193,11 +194,12 @@ local function option(map, names, default)
     if v == nil then return default end
     return v
 end
-local function clip(value, limit)
+local function clip(value: string, limit: number): string
     if not limit or limit <= 0 or Config.RichText then return value end
     local len = utf8.len(value)
     if len and len > limit then
-        return value:sub(1, utf8.offset(value, limit + 1) - 1) .. "…"
+        local Offset = utf8.offset(value, limit + 1)
+        return value:sub(1, (Offset or (#value + 1)) - 1) .. "…"
     end
     return value
 end
@@ -213,7 +215,7 @@ local Style = {
     CloseButton = Color3.fromRGB(176, 176, 190),
     CloseButtonHover = Color3.fromRGB(255, 255, 255),
 }
-local function currentTheme()
+local function currentTheme(_s: any?): any
     return Style
 end
 local function hubThemeColor(Palette)
@@ -225,7 +227,7 @@ local function hubThemeColor(Palette)
     local Color = type(Data) == "table" and Data["Color Theme"] or nil
     return typeof(Color) == "Color3" and Color or Style.Progress
 end
-local runtime = {}
+local runtime: any = {}
 
 if type(Hub) == "table" and type(Hub.GetSharedState) == "function" then
     local Genv = Hub:GetSharedState()
@@ -268,19 +270,21 @@ runtime.Active = runtime.Active or {}
 runtime.Queue = runtime.Queue or {}
 runtime.Sequence = tonumber(runtime.Sequence) or 0
 
-local active, queue = runtime.Active, runtime.Queue
-local gui = typeof(runtime.Gui) == "Instance" and runtime.Gui or nil
-local container = typeof(runtime.Container) == "Instance" and runtime.Container or nil
-local layout = typeof(runtime.Layout) == "Instance" and runtime.Layout or nil
+local active: any, queue: any = runtime.Active, runtime.Queue
+local gui: any = typeof(runtime.Gui) == "Instance" and runtime.Gui or nil
+local container: any = typeof(runtime.Container) == "Instance" and runtime.Container or nil
+local layout: any = typeof(runtime.Layout) == "Instance" and runtime.Layout or nil
 
 if gui and gui.Parent then
     RandomizeTree(gui)
 end
-local cameraConnection, workspaceConnection, inputConnection
+local cameraConnection: RBXScriptConnection? = nil
+local workspaceConnection: RBXScriptConnection? = nil
+local inputConnection: RBXScriptConnection? = nil
 local destroyed = false
-local closing = {}
+local closing: any = {}
 local relayoutQueued = false
-local processQueue, closeState, onViewportChanged
+local processQueue: any, closeState: any, onViewportChanged: any
 local TITLE_KEYS = {"title", "header", "name", "heading", "titulo", "título", "label"}
 local TEXT_KEYS = {"text", "desc", "description", "content", "message", "msg", "body", "subtitle", "descricao", "descrição", "texto", "mensagem"}
 local DURATION_KEYS = {"duration", "timeout", "delay", "length", "time", "tempo", "duracao", "duração"}
@@ -302,20 +306,20 @@ local function readText(data, map)
     end
     return clip(tostring(title), Config.MaxTitleLength), clip(tostring(desc), Config.MaxTextLength)
 end
-local function readDuration(data, map)
+local function readDuration(data: any, map: any): number
     local raw = get(map, DURATION_KEYS)
     local value = raw ~= nil and tonumber(raw) or nil
     if value == nil and type(data[4]) == "number" then value = data[4] end
     if value == nil or value < 0 then value = Config.Duration end
     if value == math.huge then return 0 end
-    return value
+    return value or Config.Duration
 end
 local function readIcon(data, map)
     local icon = get(map, ICON_KEYS)
     if icon == nil then icon = data[3] end
     return icon
 end
-local function normalize(...)
+local function normalize(...): any
     local offset = select(1, ...) == Notify and 1 or 0
     local title = select(offset + 1, ...)
     if type(title) == "table" then return table.clone(title) end
@@ -358,7 +362,7 @@ local function containerWidth()
     return math.min(math.max(Config.MaxGrowWidth, Config.Width), availableWidth())
 end
 local lineCache = {}
-local function lineHeight(size, font)
+local function lineHeight(size: number, font: Enum.Font): number
     local key = size .. font.Name
     local h = lineCache[key]
     if not h then
@@ -373,7 +377,7 @@ local function measure(text, size, font, width)
     local ok, result = pcall(TextService.GetTextSize, TextService, text, size, font, Vector2.new(width, 1e5))
     return ok and result or Vector2.zero
 end
-local function computeWidth(s)
+local function computeWidth(s: any)
     local available = availableWidth()
     local base = math.clamp(Config.Width, math.min(Config.MinWidth, available), available)
     local maxW = math.clamp(math.max(Config.MaxGrowWidth, base), base, available)
@@ -387,7 +391,7 @@ local function computeWidth(s)
     if titleEst <= baseBox and textEst <= baseBox then return base end
     local titleH = lineHeight(Config.TitleSize, Config.TitleFont)
     local textH = lineHeight(Config.TextSize, Config.TextFont)
-    local function fits(w)
+    local function fits(w: number)
         local box = w - overhead
         if s.Title ~= "" and measure(s.Title, Config.TitleSize, Config.TitleFont, box).Y > titleH * 2 + 1 then
             return false
@@ -403,13 +407,13 @@ local function computeWidth(s)
     end
     return w
 end
-local function relayoutState(s)
+local function relayoutState(s: any)
     local r = s.Refs
     if not r or not r.Slot then return end
     s.Width = computeWidth(s)
     r.Slot.Size = UDim2.new(0, s.Width, 0, 0)
 end
-local function hiddenOffset(s)
+local function hiddenOffset(s: any)
     local top, left = placement()
     if isCentered() then
         local h = s.Refs and s.Refs.Holder and s.Refs.Holder.AbsoluteSize.Y or 0
@@ -433,7 +437,9 @@ local function resolveGuiParent()
     end
 
     if not RobloxGui then
-        Success, Result = pcall(CoreGui.WaitForChild, CoreGui, "RobloxGui", 1)
+        Success, Result = pcall(function()
+            return CoreGui:WaitForChild("RobloxGui", 1)
+        end)
         if Success then
             RobloxGui = Result
         end
@@ -441,8 +447,8 @@ local function resolveGuiParent()
 
     return typeof(RobloxGui) == "Instance" and RobloxGui or CoreGui
 end
-local function parentForGui()
-    local LibraryRuntime
+local function parentForGui(): Instance
+    local LibraryRuntime: any
 
     if type(Hub) == "table" and type(Hub.GetGenv) == "function" then
         local Success, Genv = pcall(Hub.GetGenv, Hub)
@@ -607,17 +613,17 @@ end
 
 inputConnection = UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(onViewportChanged)
 runtime.InputConnection = inputConnection
-local function leftTime(s)
+local function leftTime(s: any)
     if s.Duration <= 0 then return 0 end
     if s.StartedAt then return math.max(s.Remaining - (os.clock() - s.StartedAt), 0) end
     return math.max(s.Remaining, 0)
 end
-local function stopRuntime(s)
+local function stopRuntime(s: any)
     cancelTask(s.TimerTask)
     cancelTween(s.ProgressTween)
     s.TimerTask, s.ProgressTween = nil, nil
 end
-local function startRuntime(s)
+local function startRuntime(s: any)
     stopRuntime(s)
     if s.Status ~= "Active" or s.Paused or s.Duration <= 0 or not s.Refs then return end
     s.StartedAt = os.clock()
@@ -632,7 +638,7 @@ local function startRuntime(s)
         s.ProgressTween:Play()
     end
 end
-local function pause(s, value)
+local function pause(s: any, value: boolean)
     if not s or s.Status ~= "Active" or s.Paused == value then return end
     if value then
         s.Remaining, s.StartedAt, s.Paused = leftTime(s), nil, true
@@ -642,21 +648,22 @@ local function pause(s, value)
         startRuntime(s)
     end
 end
-local function iconOf(icon, t)
+local function iconOf(icon: any, t: any): (string?, string?)
     if icon == false then return nil, nil end
     local custom = asset(icon)
     if custom then return custom, "Custom" end
     local typed = t and asset(Config.TypeIcons[t])
     if typed then return typed, "Type" end
     local glyph = t and Config.TypeGlyphs[t]
-    if glyph then return glyph, "Glyph" end
+    if glyph then return tostring(glyph), "Glyph" end
+    return nil, nil
 end
-local function accentColors(s, t)
+local function accentColors(s: any, t: any)
     local custom = s.Accent
     if not custom and s.Type then custom = Config.TypeColors[s.Type] end
     return custom or t.Accent, s.ProgressColor or hubThemeColor()
 end
-local function applyTheme(s)
+local function applyTheme(s: any)
     local r = s.Refs
     if not r then return end
     local t = currentTheme(s)
@@ -674,7 +681,7 @@ local function applyTheme(s)
     if r.Fill then r.Fill.BackgroundColor3 = progress end
     if r.CloseIcon then r.CloseIcon.ImageColor3 = t.CloseButton end
 end
-local function syncLabel(s, key, value, font, size, order)
+local function syncLabel(s: any, key: string, value: string, font: Enum.Font, size: number, order: number)
     local r = s.Refs
     local current = r[key]
     if value == "" then
@@ -704,9 +711,9 @@ local function syncLabel(s, key, value, font, size, order)
     current.TextSize = size
     current.TextColor3 = currentTheme(s)[key]
 end
-local function build(s)
+local function build(s: any)
     local pad = Config.Padding
-    local r = {}
+    local r: any = {}
     s.Refs = r
     s.Width = computeWidth(s)
     r.Slot = new("Frame", container, {
@@ -879,28 +886,28 @@ local function build(s)
     end
     applyTheme(s)
 end
-local function cleanup(s)
+local function cleanup(s: any)
     stopRuntime(s)
     for _, c in ipairs(s.Connections) do c:Disconnect() end
     table.clear(s.Connections)
     if s.Refs and s.Refs.Slot then s.Refs.Slot:Destroy() end
     s.Refs = nil
 end
-local function rebuild(s)
+local function rebuild(s: any)
     if not s or s.Status ~= "Active" or not s.Refs then return end
     s.Remaining, s.StartedAt = leftTime(s), nil
     cleanup(s)
     build(s)
     startRuntime(s)
 end
-local function refreshContent(s)
+local function refreshContent(s: any)
     local r = s.Refs
     if not r then return end
     syncLabel(s, "Title", s.Title, Config.TitleFont, Config.TitleSize, 1)
     syncLabel(s, "Text", s.Text, Config.TextFont, Config.TextSize, 2)
     relayoutState(s)
 end
-closeState = function(s, animated)
+closeState = function(s: any, animated: boolean)
     if destroyed or not s or s.Status == "Closed" or s.Status == "Closing" then return false end
     closing[s] = true
     local wasActive = s.Status == "Active"
@@ -961,7 +968,7 @@ closeState = function(s, animated)
     processQueue()
     return true
 end
-local function activate(c)
+local function activate(c: any)
     local s = c._state
     if not s or s.Status ~= "Queued" or not getContainer() then return false end
     s.Status = "Active"
@@ -1013,20 +1020,21 @@ processQueue = function()
     end
 end
 runtime.ProcessQueue = processQueue
-local function keyOf(map, title, desc)
+local function keyOf(map: any, title: string, desc: string): string
     local key = get(map, {"duplicatekey"})
     if key ~= nil then return tostring(key) end
     local id = get(map, {"id"})
     if id ~= nil then return tostring(id) end
     return title .. "\0" .. desc
 end
-local function findDuplicate(key)
+local function findDuplicate(key: string): any?
     for _, list in ipairs({active, queue}) do
         for _, c in ipairs(list) do
             local s = c._state
             if s and s.Status ~= "Closed" and s.Status ~= "Closing" and s.Key == key then return c end
         end
     end
+    return nil
 end
 local function createController(data, map)
     local title, desc = readText(data, map)
@@ -1042,7 +1050,7 @@ local function createController(data, map)
         clickable = type(onClick) == "function" or Config.Clickable
     end
     runtime.Sequence += 1
-    local s = {
+    local s: any = {
         Data = data,
         Status = "Queued",
         Sequence = runtime.Sequence,
@@ -1076,13 +1084,19 @@ local function createController(data, map)
     s.Controller = c
     return c
 end
-local function alive(s)
+local function alive(s: any)
     return s and s.Status ~= "Closed" and s.Status ~= "Closing"
 end
 function Controller:Close() return closeState(self._state, true) end
 function Controller:Destroy() return closeState(self._state, false) end
-function Controller:Pause() pause(self._state, true) return self end
-function Controller:Resume() pause(self._state, false) return self end
+function Controller:Pause()
+    pause(self._state, true)
+    return self
+end
+function Controller:Resume()
+    pause(self._state, false)
+    return self
+end
 function Controller:SetTitle(value)
     local s = self._state
     if alive(s) then

@@ -1,18 +1,21 @@
-local BASE_URL, InjectedGames, Game = ...
+--!strict
+local BASE_URL: string, InjectedGames: any, Game: any = ...
 assert(type(BASE_URL) == "string", "Translation base URL is required.")
 
 local HttpService = game:GetService("HttpService")
 local Lower = string.lower
 
-local function Fetch(Path, Retries)
-    Retries = Retries or 3
+local function Fetch(Path: string, Retries: number?): any
+    local MaxRetries = Retries or 3
 
-    for Attempt = 1, Retries do
+    for Attempt = 1, MaxRetries do
         -- Each dictionary request needs a fresh URL; cached raw responses may
         -- lack recently added translations even when the repository is updated.
         local Url = BASE_URL .. Path
         Url ..= (Url:find("?", 1, true) and "&" or "?") .. "sx=" .. HttpService:GenerateGUID(false)
-        local Success, Body = pcall(game.HttpGet, game, Url)
+        local Success, Body = pcall(function()
+            return (game :: any):HttpGet(Url)
+        end)
 
         if Success and type(Body) == "string" and Body ~= "" then
             local Chunk = loadstring(Body)
@@ -26,7 +29,7 @@ local function Fetch(Path, Retries)
             end
         end
 
-        if Attempt < Retries then
+        if Attempt < MaxRetries then
             task.wait(0.5 * Attempt)
         end
     end
@@ -39,12 +42,12 @@ Games = type(Games) == "table" and Games or {}
 
 Game = type(Game) == "string" and Game ~= "Universal" and Game or nil
 
-local Translation = {}
-local Dictionaries = {}
-local Aliases = {}
-local AnyLanguageAliases = {}
-local Templates = {}
-local TemplateLookup = {}
+local Translation: any = {}
+local Dictionaries: any = {}
+local Aliases: any = {}
+local AnyLanguageAliases: any = {}
+local Templates: any = {}
+local TemplateLookup: any = {}
 local BuiltInLanguageAliases = {pt = "br", en = "us", es = "es"}
 
 local function NormalizeLanguageTag(Value)
@@ -55,7 +58,7 @@ local function NormalizeText(Value)
     return Lower(tostring(Value or "")):gsub("^%s+", ""):gsub("%s+$", "")
 end
 
-local function ResolveDictionaryKey(Language)
+local function ResolveDictionaryKey(Language: string): string?
     local Key = NormalizeLanguageTag(Language)
     if Dictionaries[Key] then return Key end
 
@@ -74,7 +77,7 @@ local function EscapePattern(Text)
     return (Text:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1"))
 end
 
-local function BuildTemplatePattern(Text)
+local function BuildTemplatePattern(Text: string): (string?, {string}?)
     local Names = {}
     local Parts = {"^"}
     local Position = 1
@@ -89,8 +92,8 @@ local function BuildTemplatePattern(Text)
 
         Parts[#Parts + 1] = EscapePattern(Text:sub(Position, StartPosition - 1))
         Parts[#Parts + 1] = "(.-)"
-        Names[#Names + 1] = Name
-        Position = EndPosition + 1
+        Names[#Names + 1] = Name or ""
+        Position = (EndPosition or StartPosition) + 1
     end
 
     if #Names == 0 then
@@ -101,9 +104,9 @@ local function BuildTemplatePattern(Text)
     return table.concat(Parts), Names
 end
 
-local function AddTemplate(LanguageKey, Canonical, Variant)
+local function AddTemplate(LanguageKey: string, Canonical: string, Variant: string)
     local Pattern, Names = BuildTemplatePattern(Variant)
-    if not Pattern then
+    if not Pattern or not Names then
         return
     end
 
@@ -230,8 +233,8 @@ function Translation:Translate(Text, Language)
         return Text
     end
 
-    local Leading, Content, Trailing = Text:match("^(%s*)(.-)(%s*)$")
-    Content = Content or Text
+    local LeadingMatch, ContentMatch, TrailingMatch = Text:match("^(%s*)(.-)(%s*)$")
+    local Leading, Content, Trailing = LeadingMatch or "", ContentMatch or Text, TrailingMatch or ""
     local LanguageKey = ResolveDictionaryKey(Language)
     local Dictionary = LanguageKey and Dictionaries[LanguageKey]
     if not Dictionary then
@@ -273,7 +276,7 @@ function Translation:Translate(Text, Language)
 
     local _, PlaceholderCount = Content:gsub("{[%w_]+}", "")
     local Candidates = Templates[LanguageKey] and Templates[LanguageKey][PlaceholderCount]
-    local function MatchTemplate(TemplateList, TargetDictionary)
+    local function MatchTemplate(TemplateList: any, TargetDictionary: any): string?
         for _, Template in ipairs(TemplateList or {}) do
             local Captures = {Content:match(Template.Pattern)}
             if #Captures == #Template.Names and #Captures > 0 then
@@ -283,7 +286,7 @@ function Translation:Translate(Text, Language)
                     for Index, Name in ipairs(Template.Names) do
                         Values[Name] = Captures[Index]
                     end
-                    local Translated = Target:gsub("{([%w_]+)}", function(Name)
+                    local Translated = (Target :: string):gsub("{([%w_]+)}", function(Name: string)
                         local Value = Values[Name]
                         return Value == nil and "{" .. Name .. "}" or tostring(Value)
                     end)
@@ -291,6 +294,7 @@ function Translation:Translate(Text, Language)
                 end
             end
         end
+        return nil
     end
 
     local Matched = MatchTemplate(Candidates, Dictionary)

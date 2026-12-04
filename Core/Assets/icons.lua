@@ -1,3 +1,4 @@
+--!strict
 --// Icons
 
 return {

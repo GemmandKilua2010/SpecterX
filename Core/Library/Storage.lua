@@ -6,7 +6,7 @@ local Hub = ... :: any
 local Storage = {}
 
 function Storage.Read(path: string): {[string]: any}?
-    if not Hub:FileExists(path) then return nil end
+    -- Some executors expose readfile without isfile; ReadFile handles missing files.
     local source = Hub:ReadFile(path)
     if type(source) ~= "string" then return nil end
     local ok, data = pcall(HttpService.JSONDecode, HttpService, source)

@@ -1,3 +1,5 @@
+--!strict
+
 local Config = {
     --// Hub
     Title = "SpecterX",
@@ -9,7 +11,7 @@ local Config = {
     --// Version and update checks
     Version = {
         -- Latest released version. Bump Current for each public release.
-        Current = "1.4.0",
+        Current = "1.4.1",
         -- Warn only when the loaded library is older than Current.
         WarnWhenOutdated = true
     },
@@ -258,7 +260,7 @@ local Config = {
             ScaleType = "Crop",
             TileSize = 128,
             Presets = {
-                {Key = "None", Name = "None", Id = false},
+                {Key = "None", Name = "None", Id = (false :: number | boolean)},
                 {Key = "GrimReaper", Name = "Grim Reaper", Id = 6999203729},
                 {Key = "VinlandSaga", Name = "Vinland Saga", Id = 125138479103871},
                 {Key = "JoJo", Name = "JoJo", Id = 12289315251},
@@ -414,22 +416,16 @@ local Config = {
             Default = 0.5,
             Window = 0.22,
             TopBar = 0.12,
-            TabOpen = 0.3,
             Tab = 0.35,
             Toggle = 0.25,
             Dropdown = 0.2,
-            DropdownPosition = 0.1,
-            Slider = 0.3,
-            Dialog = 0.2,
-            DialogFade = 0.15
+            DropdownPosition = 0.1
         },
 
         Responsive = {
             Enabled = true,
             CompactBreakpoint = 640,
             CompactTabSize = 128,
-            MinScale = 0.5,
-            MaxScale = 1,
             SmallScreenPadding = 8,
             TouchTopbarButtonSize = 18,
             DesktopTopbarButtonSize = 14
@@ -440,7 +436,7 @@ local Config = {
     Loader = {
         Time = 4.3,
         Steps = {
-            {"Connecting to {Title}...", 15},
+            ({"Connecting to {Title}...", 15} :: {string | number}),
             {"Loading modules...", 30},
             {"Initializing components...", 50},
             {"Preparing interface...", 70},

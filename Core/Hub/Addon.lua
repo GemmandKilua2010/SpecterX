@@ -1,3 +1,4 @@
+--!strict
 local Hub, Config = ...
 
 local Addons = {
@@ -73,7 +74,7 @@ if type(ReadApi) ~= "function" then
     return Addons
 end
 
-local function Load(Name)
+local function Load(Name: string)
     local Path = AddonFolder .. "/" .. Name .. ".lua"
     local Source, ReadError = Hub:ReadFile(Path)
 
@@ -219,7 +220,7 @@ if SoundData then
     local Presets = type(Config.Library.Audio.Presets) == "table" and Config.Library.Audio.Presets or {}
     Config.Library.Audio.Presets = Presets
 
-    local function NormalizeId(Value)
+    local function NormalizeId(Value: any): string?
         if type(Value) ~= "string" and type(Value) ~= "number" then
             return nil
         end

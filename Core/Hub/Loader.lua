@@ -1,3 +1,4 @@
+--!strict
 --// Services
 
 local TweenService = game:GetService("TweenService")
@@ -13,12 +14,12 @@ local FADE_PROPS = {
 }
 
 local FONT_FAMILY = "rbxasset://fonts/families/GothamSSm.json"
-local FontCache = {}
-local RuntimeHub
+local FontCache: {[Enum.FontWeight]: Font} = {}
+local RuntimeHub: any
 
 --// Helpers
 
-local function New(Class, Props, Parent)
+local function New(Class: string, Props: {[string]: any}?, Parent: Instance?): any
     local Obj = RuntimeHub:CreateInstance(Class, Props)
     Obj.Parent = Parent
     return Obj
@@ -36,7 +37,7 @@ local function MakeFont(Weight)
 end
 
 
-local function Tween(Obj, Time, Props, Style, Direction)
+local function Tween(Obj: Instance, Time: number, Props: {[string]: any}, Style: Enum.EasingStyle?, Direction: Enum.EasingDirection?)
     local Animation = TweenService:Create(
         Obj,
         TweenInfo.new(Time, Style or Enum.EasingStyle.Quad, Direction or Enum.EasingDirection.Out),
@@ -47,13 +48,13 @@ local function Tween(Obj, Time, Props, Style, Direction)
     return Animation
 end
 
-local function DestroyObject(Object)
+local function DestroyObject(Object: any)
     if Object then
         pcall(Object.Destroy, Object)
     end
 end
 
-local function CleanupState(State)
+local function CleanupState(State: any)
     if type(State) ~= "table" then
         return
     end
@@ -82,7 +83,7 @@ end
 
 --// Loader
 
-local Loader = {}
+local Loader: any = {}
 Loader.__index = Loader
 
 function Loader.new()
@@ -207,7 +208,7 @@ function Loader:Run(Context, RawConfig)
         self:Destroy()
     end
 
-    local Hub = Context.Hub
+    local Hub: any = Context.Hub
     RuntimeHub = Hub
     local Genv = Context.Genv or Hub:GetSharedState()
     local LibraryConfig = assert(Hub:GetConfig("Library"), "Config.Library is required.")
@@ -237,7 +238,7 @@ function Loader:Run(Context, RawConfig)
     end
 
     local Defaults = assert(Hub:GetConfig("Loader"), "Config.Loader is required.")
-    local Cfg = Hub:MergeTables(Defaults, type(RawConfig) == "table" and RawConfig or {})
+    local Cfg: any = Hub:MergeTables(Defaults, type(RawConfig) == "table" and RawConfig or {})
     Cfg.Title = Translate(Cfg.Title or Title, {Title = Title})
     Cfg.Subtitle = Translate(Cfg.Subtitle or SubTitle, {Title = Title})
 
@@ -246,7 +247,7 @@ function Loader:Run(Context, RawConfig)
     end
 
     Genv.Loading = Genv.Loading or {}
-    local State = Genv.Loading
+    local State: any = Genv.Loading
 
     CleanupState(State)
 

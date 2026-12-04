@@ -1,3 +1,4 @@
+--!strict
 ---@diagnostic disable: undefined-global
 
 --// Services
@@ -12,7 +13,7 @@ local Players = game:GetService("Players")
 
 --// Context
 
-local Hub, RootConfig = ...
+local Hub: any, RootConfig: any = ...
 local Player = Players.LocalPlayer
 assert(type(Hub) == "table" and type(Hub.GenerateName) == "function", "The Hub module must be supplied to the library.")
 assert(type(RootConfig) == "table", "Core/config.lua must be supplied to the library.")
@@ -21,10 +22,10 @@ local SharedThemes = assert(RootConfig.Themes, "Config.Themes is required.")
 local RootTheme = RootConfig.Theme
 assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table", "Config.Theme must name a theme in Config.Themes.")
 
-local Library = {
+local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.0"
+		Version = "1.4.1"
 	},
 	Save = {},
 	Settings = {},
@@ -62,19 +63,19 @@ end
 
 --// Config
 
-local function ConfigNumber(Source, Key)
+local function ConfigNumber(Source: any, Key: string): number
     local Value = tonumber(Source[Key])
     assert(Value, "Config.Library requires a numeric " .. Key .. ".")
     return Value
 end
 
-local function ConfigSection(Key)
+local function ConfigSection(Key: string): any
     local Value = LibraryConfig[Key]
     assert(type(Value) == "table", "Config.Library." .. Key .. " is required.")
     return Value
 end
 
-local function GetPair(Value, DefaultX, DefaultY)
+local function GetPair(Value: any, DefaultX: number?, DefaultY: number?): (number?, number?)
     if type(Value) ~= "table" then
         return DefaultX, DefaultY
     end
@@ -84,7 +85,7 @@ local function GetPair(Value, DefaultX, DefaultY)
     return X, Y
 end
 
-local function GetKeyCode(Value)
+local function GetKeyCode(Value: any): EnumItem?
     if typeof(Value) == "EnumItem" and Value.EnumType == Enum.KeyCode then
         return Value
     end
@@ -103,7 +104,7 @@ local function GetKeyCode(Value)
     return nil
 end
 
-local function NormalizeAssetId(Value)
+local function NormalizeAssetId(Value: any): string?
     if Value == nil or Value == false then
         return ""
     end
@@ -237,8 +238,6 @@ local ResponsiveConfig = ConfigSection("Responsive")
 local ResponsiveEnabled = ResponsiveConfig.Enabled ~= false
 local CompactBreakpoint = math.max(320, ConfigNumber(ResponsiveConfig, "CompactBreakpoint"))
 local CompactTabSize = math.clamp(ConfigNumber(ResponsiveConfig, "CompactTabSize"), 100, MaxTabSize)
-local ResponsiveMinScale = math.clamp(ConfigNumber(ResponsiveConfig, "MinScale"), 0.35, 1)
-local ResponsiveMaxScale = math.clamp(ConfigNumber(ResponsiveConfig, "MaxScale"), ResponsiveMinScale, 1.5)
 local SmallScreenPadding = math.max(0, ConfigNumber(ResponsiveConfig, "SmallScreenPadding"))
 local TouchTopbarButtonSize = math.clamp(ConfigNumber(ResponsiveConfig, "TouchTopbarButtonSize"), 14, 28)
 local DesktopTopbarButtonSize = math.clamp(ConfigNumber(ResponsiveConfig, "DesktopTopbarButtonSize"), 12, 24)
@@ -334,7 +333,7 @@ for _, Preset in ipairs(type(AudioConfig.Presets) == "table" and AudioConfig.Pre
     end
 end
 
-local function EnsureSoundPreset(Id)
+local function EnsureSoundPreset(Id: string?): number?
     if not Id or Id == "" then return nil end
     if not SoundPresetIndexById[Id] then
         SoundPresets[#SoundPresets + 1] = {Name = Id, Id = Id}
@@ -358,14 +357,10 @@ local AnimationConfig = ConfigSection("Animation")
 AnimationDefault = math.max(0, ConfigNumber(AnimationConfig, "Default"))
 AnimationWindow = math.max(0, ConfigNumber(AnimationConfig, "Window"))
 AnimationTopBar = math.max(0, ConfigNumber(AnimationConfig, "TopBar"))
-local AnimationTabOpen = math.max(0, ConfigNumber(AnimationConfig, "TabOpen"))
 AnimationTab = math.max(0, ConfigNumber(AnimationConfig, "Tab"))
 AnimationToggle = math.max(0, ConfigNumber(AnimationConfig, "Toggle"))
 AnimationDropdown = math.max(0, ConfigNumber(AnimationConfig, "Dropdown"))
 AnimationDropdownPosition = math.max(0, ConfigNumber(AnimationConfig, "DropdownPosition"))
-local AnimationSlider = math.max(0, ConfigNumber(AnimationConfig, "Slider"))
-local AnimationDialog = math.max(0, ConfigNumber(AnimationConfig, "Dialog"))
-local AnimationDialogFade = math.max(0, ConfigNumber(AnimationConfig, "DialogFade"))
 
 Library.Save.UISize = {DefaultWidth, DefaultHeight}
 Library.Save.TabSize = DefaultTabSize
@@ -425,11 +420,11 @@ local OrderedParents = setmetatable({}, {__mode = "k"})
 
 local LoadedSettingKeys = {}
 
-local JsonFiles = assert(Hub:LoadRequire("Core/Library/Storage/script.lua", nil, nil, Hub), "Library storage could not be loaded.")
+local JsonFiles = assert(Hub:LoadRequire("Core/Library/Storage.lua", nil, nil, Hub), "Library storage could not be loaded.")
 
-local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/Toggle/script.lua", nil, nil, JsonFiles), "Toggle keybind store could not be loaded.")
+local ToggleKeybindStore = assert(Hub:LoadRequire("Core/Library/ToggleKeybinds.lua", nil, nil, JsonFiles), "Toggle keybind store could not be loaded.")
 
-local DropdownFavorites, SaveDropdownFavorites, SetProps, InsertTheme, Create do
+local DropdownFavorites: any, SaveDropdownFavorites: any, SetProps: any, InsertTheme: any, Create: any do
 DropdownFavorites = {}
 local LegacyDropdownFavorites
 local CreatedInstancesInBatch = 0
@@ -437,7 +432,7 @@ local InstanceBatchSize = 24
 local InstanceBatchStartedAt = os.clock()
 local InstanceBatchBudget = 0.005
 
-local function NormalizeFavoriteOptions(Values)
+local function NormalizeFavoriteOptions(Values: any): {[string]: boolean}?
     if type(Values) ~= "table" then return nil end
     local Result = {}
     for Key, Value in pairs(Values) do
@@ -447,7 +442,8 @@ local function NormalizeFavoriteOptions(Values)
             Result[Key] = true
         end
     end
-    return next(Result) and Result or nil
+    if next(Result) ~= nil then return Result end
+    return nil
 end
 
 local function ReadDropdownFavorites(Data)
@@ -490,7 +486,7 @@ local function ReadDropdownFavorites(Data)
             local Favorites = NormalizeFavoriteOptions(Values)
             if HubName and HubName ~= "" and (Kind == "flag" or Kind == "name") and Favorites then
                 local GroupName = Kind == "flag" and "Flags" or "Names"
-                local DropdownName = Name .. (tonumber(Index) == 1 and "" or "#" .. Index)
+                local DropdownName = (Name or "") .. (tonumber(Index) == 1 and "" or "#" .. (Index or "1"))
                 DropdownFavorites[HubName] = DropdownFavorites[HubName] or {}
                 local HubFavorites = DropdownFavorites[HubName]
                 HubFavorites[TabName] = HubFavorites[TabName] or {}
@@ -537,10 +533,10 @@ local function FormatFavoritesJSON(Value, Depth)
         return HttpService:JSONEncode(Value)
     end
 
-    local IsArray = #Value > 0
+    local IsArray = rawlen(Value) > 0
     local Keys = {}
     if IsArray then
-        for Index = 1, #Value do Keys[#Keys + 1] = Index end
+        for Index = 1, rawlen(Value) do Keys[#Keys + 1] = Index end
     else
         for Key in pairs(Value) do Keys[#Keys + 1] = Key end
         table.sort(Keys)
@@ -771,7 +767,7 @@ local SetChildren do
 end
 end
 
-local Funcs = {} do
+local Funcs: any = {} do
 	function Funcs:InsertCallback(tab, func)
 		if type(tab) == "table" and type(func) == "function" then
 			table.insert(tab, func)
@@ -807,7 +803,7 @@ local Funcs = {} do
 
 	function Funcs:ToggleParent(Obj, Bool, Parent)
 		if Bool == nil then
-			Obj.Parent = Obj.Parent and nil or Parent
+			Obj.Parent = if Obj.Parent then nil else Parent
 		else
 			Obj.Parent = Bool and Parent or nil
 		end
@@ -845,7 +841,7 @@ local Funcs = {} do
 	end
 end
 
-local Connections, Connection = {}, Library.Connection do
+local Connections: any, Connection: any = {}, Library.Connection do
 	local function NewConnectionList(List)
 		if type(List) ~= "table" then return end
 		
@@ -864,7 +860,7 @@ local Connections, Connection = {}, Library.Connection do
 			
 			function Connect:Once(func)
 				if type(func) == "function" then
-					local Connected
+					local Connected: any
 					local Fired = false
 					local OnceFunction
 
@@ -881,6 +877,7 @@ local Connections, Connection = {}, Library.Connection do
 					Connected = Funcs:GetConnectionFunctions(ConnectedFuncs, OnceFunction)
 					return Connected
 				end
+				return nil
 			end
 		end
 	end
@@ -935,7 +932,7 @@ end
 
 --// Runtime
 
-local Runtime = {}
+local Runtime: any = {}
 
 if type(Hub) == "table" and type(Hub.GetSharedState) == "function" then
     local Genv = Hub:GetSharedState()
@@ -951,14 +948,14 @@ end
 Runtime.Dialog = nil
 Runtime.DialogOverlay = nil
 
-local RuntimeConnections = {}
+local RuntimeConnections: {RBXScriptConnection} = {}
 
-local function TrackConnection(Connection)
+local function TrackConnection(Connection: RBXScriptConnection): RBXScriptConnection
     RuntimeConnections[#RuntimeConnections + 1] = Connection
     return Connection
 end
 
-local function UntrackConnection(Connection)
+local function UntrackConnection(Connection: RBXScriptConnection)
     local Index = table.find(RuntimeConnections, Connection)
     if Index then
         table.remove(RuntimeConnections, Index)
@@ -1098,6 +1095,7 @@ local function FirstDefined(...)
 		local Value = select(Index, ...)
 		if Value ~= nil then return Value end
 	end
+	return nil
 end
 
 local function DisplayString(Value)
@@ -1112,9 +1110,9 @@ local function GetStr(val)
     return val
 end
 
-local CreateTween do
+local CreateTween: any do
 local TweenInfoCache = {}
-CreateTween = function(Configs)
+CreateTween = function(Configs: any)
     local Instance = Configs[1] or Configs.Instance
     local Prop = Configs[2] or Configs.Prop
     local NewVal = Configs[3]
@@ -1136,10 +1134,10 @@ CreateTween = function(Configs)
 end
 end
 
-local function MakeDrag(Instance, Options)
+local function MakeDrag(Instance: GuiObject, Options: any)
     Options = type(Options) == "table" and Options or {}
 
-    local Handle = typeof(Options.Handle) == "Instance" and Options.Handle or Instance
+    local Handle: GuiObject = if typeof(Options.Handle) == "Instance" and Options.Handle:IsA("GuiObject") then Options.Handle else Instance
     local CanStart = type(Options.CanStart) == "function" and Options.CanStart or nil
     local Threshold = math.max(0, tonumber(Options.Threshold) or DragThreshold)
     local GlobalInput = Options.GlobalInput == true
@@ -1155,19 +1153,19 @@ local function MakeDrag(Instance, Options)
     end
 
     local Dragging = false
-    local DragInput
-    local DragStart
-    local LastPointer
-    local GrabOffset
+    local DragInput: InputObject? = nil
+    local DragStart: Vector2? = nil
+    local LastPointer: Vector2? = nil
+    local GrabOffset: Vector2? = nil
     local PassedThreshold = false
     local MovementThreshold = Threshold
     local MoveContext
-    local MovementConnection
-    local StateConnection
+    local MovementConnection: RBXScriptConnection? = nil
+    local StateConnection: RBXScriptConnection? = nil
 
     local function IsAvailable()
         if not ScreenGui.Enabled or not Instance.Parent or not Handle.Parent then return false end
-        local Current = Handle
+        local Current: Instance? = Handle
         while Current and Current ~= ScreenGui do
             if Current:IsA("GuiObject") and not Current.Visible then return false end
             Current = Current.Parent
@@ -1176,8 +1174,9 @@ local function MakeDrag(Instance, Options)
     end
 
     local function GetPointer()
-        if DragInput.UserInputType == Enum.UserInputType.Touch then
-            local Position = DragInput.Position
+        local ActiveInput = assert(DragInput)
+        if ActiveInput.UserInputType == Enum.UserInputType.Touch then
+            local Position = ActiveInput.Position
             return Vector2.new(Position.X, Position.Y)
         end
         -- InputObject.Position and AbsolutePosition use CoreUISafeInsets coordinates.
@@ -1381,9 +1380,9 @@ end)
 end
 
 -- Positions are stored as viewport fractions, independently of the interface scale.
-function Library._PositionSettings.GetBounds(Object, Padding, TopPadding, Oversized)
+function Library._PositionSettings.GetBounds(Object: GuiObject, Padding: number, TopPadding: number?, Oversized: boolean?)
     local Origin, Available, Size = ScreenGui.AbsolutePosition, ScreenGui.AbsoluteSize, Object.AbsoluteSize
-    local function Bounds(Start, Length, Extent, LeadingPadding, Vertical)
+    local function Bounds(Start: number, Length: number, Extent: number, LeadingPadding: number, Vertical: boolean?)
         if Extent >= Length then
             if Oversized then
                 if Vertical then
@@ -1404,10 +1403,10 @@ function Library._PositionSettings.GetBounds(Object, Padding, TopPadding, Oversi
     return MinX, MinY, MaxX, MaxY
 end
 
-function Library._PositionSettings.Bind(Object, Key, Options)
+function Library._PositionSettings.Bind(Object: GuiObject, Key: string, Options: any)
     Options = Options or {}
-    local State = {Object = Object, Initialized = false, Destroyed = false, Busy = false, BoundsRevision = 0}
-    local Connections = {}
+    local State: any = {Object = Object, Initialized = false, Destroyed = false, Busy = false, BoundsRevision = 0}
+    local Connections: {RBXScriptConnection} = {}
     local InitialPosition = Object.Position
     local Padding = math.max(0, tonumber(Options.Padding) or 6)
 
@@ -1632,7 +1631,7 @@ local function Make(Ele, Instance, props, ...)
 	return Element
 end
 
-local function BindHover(Object, Property, HoverValue, IdleValue)
+local function BindHover(Object: any, Property: string, HoverValue: number, IdleValue: number)
     Object.MouseEnter:Connect(function() Object[Property] = HoverValue end)
     Object.MouseLeave:Connect(function() Object[Property] = IdleValue end)
     return Object
@@ -1681,7 +1680,6 @@ local function ThemeBackgroundColors()
 end
 
 AddEle("Gradient", function(parent, props, ...)
-	local args = {...}
 	local New = InsertTheme(SetProps(Create("UIGradient", parent, {
 		Color = ThemeBackgroundColors()
 	}), props), "Gradient")
@@ -1717,7 +1715,7 @@ local function ComponentSurface(Frame)
 	return Frame
 end
 
-local function ButtonFrame(Instance, Title, Description, HolderSize, Clickable)
+local function ButtonFrame(Instance: any, Title: any, Description: any, HolderSize: any?, Clickable: boolean?)
 	local TitleL = InsertTheme(Create("TextLabel", {
 		Font = Enum.Font.GothamMedium,
 		TextColor3 = Color3.new(1, 1, 1),
@@ -1811,7 +1809,7 @@ end
 
 --// Locked
 
-local LibraryNotification = {Token = 0}
+local LibraryNotification: any = {Token = 0}
 
 TranslateText = function(Text, Values)
 	local Result = Text
@@ -1847,7 +1845,7 @@ local function RefreshTranslations()
 			if Current ~= "" then
 				local Translated = TranslateText(Current)
 				if Translated ~= Current then
-					Object.Text = Translated
+					(Object :: any).Text = Translated
 				end
 			end
 		elseif Object:IsA("TextBox") then
@@ -1988,7 +1986,7 @@ TrackConnection(Connection.LanguageChanged:Connect(function()
     end
 end))
 
-local function ApplyLocked(Element, Holder, Configs, OnChanged)
+local function ApplyLocked(Element: any, Holder: any, Configs: any, OnChanged: any?)
 	Configs = type(Configs) == "table" and Configs or {}
 
 	local Locked = Configs.Locked == true
@@ -3084,8 +3082,8 @@ function Library:MakeWindow(Configs)
 		or Library.Save.Keybind
 		or DefaultKeybind
 
-	local Minimized, SaveSize, WaitClick
-	local FrozenContentLayout
+	local Minimized: boolean, SaveSize: UDim2?, WaitClick: boolean = false, nil, false
+	local FrozenContentLayout: any
 	local RequestedMinimizedWidth = LoadedSettingKeys.MinimizedWidth and Library.Save.MinimizedWidth
 		or tonumber(Configs.MinimizedWidth)
 		or Library.Save.MinimizedWidth
@@ -3109,7 +3107,7 @@ function Library:MakeWindow(Configs)
 	
 	local SavedWidth, SavedHeight = table.unpack(Library.Save.UISize)
 	local RestoreLegacyDefaultSize = LoadedSettingKeys.UISize and SavedWidth == 534 and SavedHeight == 281
-	local UISizeX, UISizeY
+	local UISizeX: number?, UISizeY: number?
 	if RestoreLegacyDefaultSize then
 		UISizeX, UISizeY = DefaultWidth, DefaultHeight
 	elseif LoadedSettingKeys.UISize then
@@ -3118,8 +3116,8 @@ function Library:MakeWindow(Configs)
 		UISizeX, UISizeY = GetPair(Configs.Size, SavedWidth, SavedHeight)
 	end
 
-	UISizeX = math.clamp(UISizeX, MinWidth, MaxWidth)
-	UISizeY = math.clamp(UISizeY, MinHeight, MaxHeight)
+	UISizeX = math.clamp(tonumber(UISizeX) or DefaultWidth, MinWidth, MaxWidth)
+	UISizeY = math.clamp(tonumber(UISizeY) or DefaultHeight, MinHeight, MaxHeight)
 
 	local WindowTabSize = math.clamp(
 		LoadedSettingKeys.TabSize and Library.Save.TabSize
@@ -3168,8 +3166,8 @@ function Library:MakeWindow(Configs)
 
 
     local MainFrame = InsertTheme(Create("ImageLabel", ScreenGui, {
-        Size = UDim2.fromOffset(UISizeX, UISizeY),
-        Position = UDim2.new(0.5, -UISizeX/2, 0.5, -UISizeY/2),
+        Size = UDim2.fromOffset(assert(UISizeX), assert(UISizeY)),
+        Position = UDim2.new(0.5, -assert(UISizeX)/2, 0.5, -assert(UISizeY)/2),
         ClipsDescendants = true,
         BackgroundTransparency = (Library.Save.Transparency or DefaultTransparency) / 100,
         Image = ToAssetContentId(Library.Save.BackgroundImage),
@@ -3181,7 +3179,7 @@ function Library:MakeWindow(Configs)
     local WindowPosition = Library._PositionSettings.Bind(MainFrame, "Window", {
         Center = true, Padding = GetResponsivePadding(), TopPadding = 0, Oversized = true
     })
-	local MainGradient = InsertTheme(Create("UIGradient", MainFrame, {
+	InsertTheme(Create("UIGradient", MainFrame, {
 		Color = ThemeBackgroundColors(),
 		Rotation = GradientRotation,
 		Enabled = (Library.Save.BackgroundImage or "") == ""
@@ -3237,8 +3235,8 @@ function Library:MakeWindow(Configs)
 		SubTitleLabel
 	}), "Text")
 	
-	local function BindAdaptiveScroll(Frame, PaddingY)
-		local Layout = Frame:FindFirstChildOfClass("UIListLayout")
+	local function BindAdaptiveScroll(Frame: any, PaddingY: number)
+		local Layout = Frame:FindFirstChildOfClass("UIListLayout") :: UIListLayout?
 		if not Layout then return end
 
 		local function Refresh()
@@ -3352,12 +3350,12 @@ function Library:MakeWindow(Configs)
 		ZIndex = 50
 	})
 
-	local ResizeState
-	local SettingsWindowWidth
-	local SettingsWindowHeight
-	local SettingsTabWidth
+	local ResizeState: any
+	local SettingsWindowWidth: any
+	local SettingsWindowHeight: any
+	local SettingsTabWidth: any
 
-	local function SyncSettingsSlider(Control, Value)
+	local function SyncSettingsSlider(Control: any, Value: number)
 		if Control and type(Control.Get) == "function" and type(Control.SetValue) == "function" then
 			local Rounded = math.floor(Value)
 			if Control:Get() ~= Rounded then
@@ -3366,7 +3364,7 @@ function Library:MakeWindow(Configs)
 		end
 	end
 
-	local function IsPointInside(Object, Position)
+	local function IsPointInside(Object: any, Position: any): boolean
 		if not ScreenGui.Enabled then return false end
 		local Ancestor = Object
 		while Ancestor and Ancestor ~= ScreenGui do
@@ -3428,13 +3426,13 @@ function Library:MakeWindow(Configs)
 		QueueSettingsSave()
 	end
 
-	local function CanResize(State)
+	local function CanResize(State: any): boolean
 		return MainFrame.Parent and MainFrame.Visible and ScreenGui.Enabled and not Minimized and not WaitClick
 			and FloatingMinimizeHeld == 0 and not (Runtime.DialogOverlay and Runtime.DialogOverlay.Parent)
 			and ((State.Mode == "Window" and Resizable) or (State.Mode == "Tab" and TabResizable))
 	end
 
-	local function UpdateResize(State, Position)
+	local function UpdateResize(State: any, Position: Vector3)
 		local Delta = (Position - State.Start) / math.max(ScreenScale.Scale, 0.001)
 		if State.Mode == "Window" then
 			ApplyWindowSize(State.Width + Delta.X, State.Height + Delta.Y)
@@ -3636,35 +3634,35 @@ function Library:MakeWindow(Configs)
 		EnsureWindowDrag()
 	end
 
-	local Window, FirstTab = {}, false
-	local ActiveTab
+	local Window: any, FirstTab = {}, false
+	local ActiveTab: any
 	local FlagObjects = {}
 	local FlagObjectHolders = setmetatable({}, {__mode = "k"})
-	local KeybindRegistry = {}
+	local KeybindRegistry: any = {}
 	local ControlKeybindIndex = 0
-	local CapturingKeybind
+	local CapturingKeybind: any
 	local CapturedKeys = {}
-	local WindowKeybindControl
+	local WindowKeybindControl: any
 	local TopbarButtons = {}
 
 	-- Both keybind controls share capture ownership, validation and presentation.
-	local KeybindBindings = {}
-	local function ResolveBindingKey(Key)
+	local KeybindBindings: any = {}
+	local function ResolveBindingKey(Key: any): EnumItem?
 		if type(Key) == "string" then
 			Key = Key:gsub("^%s*(.-)%s*$", "%1")
 		end
 		local Resolved = GetKeyCode(Key)
-		return Resolved ~= Enum.KeyCode.Unknown and Resolved or nil
+		return Resolved and Resolved.Name ~= "Unknown" and Resolved or nil
 	end
 
-	local function IsEmptyBindingKey(Key)
-		if Key == nil or Key == false or Key == Enum.KeyCode.Unknown then return true end
-		return type(Key) == "string" and (Key:match("^%s*$") ~= nil or Key:match("^%s*(.-)%s*$"):lower() == "none")
+	local function IsEmptyBindingKey(Key: any): boolean
+		if Key == nil or Key == false or (typeof(Key) == "EnumItem" and Key.Name == "Unknown") then return true end
+		return type(Key) == "string" and (Key:match("^%s*$") ~= nil or (Key:match("^%s*(.-)%s*$") or ""):lower() == "none")
 	end
 
-	local function CreateKeybindControl(Control, Button, LabelFunc, Configs, Options)
-		local Binding = {CurrentKey = nil, Waiting = false, Destroyed = false}
-		local Connections, AncestorConnections = {}, {}
+	local function CreateKeybindControl(Control: any, Button: any, LabelFunc: any, Configs: any, Options: any): any
+		local Binding: any = {CurrentKey = nil, Waiting = false, Destroyed = false}
+		local Connections: {RBXScriptConnection}, AncestorConnections: {RBXScriptConnection} = {}, {}
 		local DisabledKeys = type(Configs.DisabledKeys) == "table" and Configs.DisabledKeys or {}
 		local PreventDuplicate = Configs.PreventDuplicate == true
 		local Hovered = false
@@ -3943,7 +3941,7 @@ function Library:MakeWindow(Configs)
 		})
 	})
 
-	local function NormalizeObjectFlag(Flag)
+	local function NormalizeObjectFlag(Flag: any): string?
 		if type(Flag) ~= "string" then
 			return nil
 		end
@@ -3952,7 +3950,7 @@ function Library:MakeWindow(Configs)
 		return Flag ~= "" and Flag or nil
 	end
 
-	local function RegisterFlagObject(Flag, Object, Holder)
+	local function RegisterFlagObject(Flag: any, Object: any, Holder: any?): any
 		Flag = NormalizeObjectFlag(Flag)
 		if not Flag or type(Object) ~= "table" then
 			return Object
@@ -4435,7 +4433,7 @@ function Library:MakeWindow(Configs)
 	-- Route capture before shortcuts so connection order cannot activate a captured key.
 	local HeldBindingKeys = {}
 	TrackConnection(UserInputService.InputBegan:Connect(function(Input, GameProcessed)
-		if Input.UserInputType ~= Enum.UserInputType.Keyboard or Input.KeyCode == Enum.KeyCode.Unknown then return end
+		if Input.UserInputType ~= Enum.UserInputType.Keyboard or Input.KeyCode.Name == "Unknown" then return end
 		local Key = Input.KeyCode
 		if Runtime.DialogOverlay and Runtime.DialogOverlay.Parent then return end
 		if HeldBindingKeys[Key] then return end
@@ -4549,12 +4547,16 @@ function Library:MakeWindow(Configs)
         Button.Visible = Library.Save.ShowFloatingMinimizeButton ~= false
 		FloatingMinimizeButtons[Button] = true
 
-		local PointerType, TouchInput, StartPointer, StartPosition, StartAbsolute
+		local PointerType: Enum.UserInputType? = nil
+		local TouchInput: InputObject? = nil
+		local StartPointer: Vector2? = nil
+		local StartPosition: UDim2? = nil
+		local StartAbsolute: Vector2? = nil
 		local Dragged = false
 		local Padding = math.max(0, tonumber(Configs.DragPadding) or 6)
 		local Threshold = math.max(5, tonumber(Configs.DragThreshold) or DragThreshold)
 
-		local function ClampToScreen(Position)
+		local function ClampToScreen(Position: Vector2): Vector2
 			local Origin = ScreenGui.AbsolutePosition
 			local Available = ScreenGui.AbsoluteSize
 			local Size = Button.AbsoluteSize
@@ -4564,7 +4566,7 @@ function Library:MakeWindow(Configs)
 			return Vector2.new(math.clamp(Position.X, MinX, MaxX), math.clamp(Position.Y, MinY, MaxY))
 		end
 
-		local function SetAbsolutePosition(Target, Origin, Position)
+		local function SetAbsolutePosition(Target: Vector2, Origin: Vector2, Position: UDim2)
 			local Delta = Target - Origin
 			local Scale = math.max(ScreenScale.Scale, 0.001)
 			Button.Position = UDim2.new(
@@ -4589,7 +4591,7 @@ function Library:MakeWindow(Configs)
 		end)
 
 		local InputChangedConnection = UserInputService.InputChanged:Connect(function(Input)
-			if not PointerType then return end
+			if not PointerType or not StartPointer or not StartAbsolute or not StartPosition then return end
 
 			if TouchInput then
 				if Input ~= TouchInput then return end
@@ -4607,7 +4609,7 @@ function Library:MakeWindow(Configs)
 		end)
 
 		local InputEndedConnection = UserInputService.InputEnded:Connect(function(Input)
-			if not PointerType then return end
+			if not PointerType or not StartPointer or not StartAbsolute or not StartPosition then return end
 			if TouchInput then
 				if Input ~= TouchInput then return end
 			elseif Input.UserInputType ~= Enum.UserInputType.MouseButton1 then
@@ -4669,7 +4671,7 @@ function Library:MakeWindow(Configs)
 			Title.Text = Val1
 		end
 	end
-	local ActiveDialog
+	local ActiveDialog: any
 
 	function Window:Dialog(Configs)
 		if ActiveDialog and ActiveDialog.Parent then return nil end
@@ -4706,22 +4708,13 @@ function Library:MakeWindow(Configs)
 		local ContentGap = math.clamp(tonumber(Configs.ContentGap) or tonumber(Defaults.ContentGap) or 26, 5, 42)
 		local CornerRadius = math.clamp(tonumber(Configs.CornerRadius) or tonumber(Defaults.CornerRadius) or 11, 4, 20)
 		local ButtonCornerRadius = math.clamp(tonumber(Configs.ButtonCornerRadius) or tonumber(Defaults.ButtonCornerRadius) or 8, 3, 18)
-		-- Scale default action dimensions with the dialog's width. Explicit
-		-- ButtonHeight/ButtonMaxWidth settings retain their literal values.
+		-- Scale default action dimensions with the dialog's width.
 		local WidthRatio = Width / math.max(1, tonumber(Defaults.Width) or 420)
 		local ButtonHeight = math.clamp(
 			tonumber(Configs.ButtonHeight) or math.floor((tonumber(Defaults.ButtonHeight) or 36) * WidthRatio + 0.5),
 			30, 46
 		)
 		local ButtonGap = math.clamp(tonumber(Configs.ButtonSpacing) or tonumber(Defaults.ButtonSpacing) or 10, 0, 20)
-		local ButtonMaxWidth = math.clamp(
-			tonumber(Configs.ButtonMaxWidth) or math.floor((tonumber(Defaults.ButtonMaxWidth) or 124) * WidthRatio + 0.5),
-			90, 240
-		)
-		local SingleButtonMaxWidth = math.clamp(
-			tonumber(Configs.SingleButtonMaxWidth) or math.floor((tonumber(Defaults.SingleButtonMaxWidth) or 196) * WidthRatio + 0.5),
-			130, 320
-		)
 		if PopupMode and #Options == 0 then
 			ButtonHeight = 0
 			ContentGap = 0
@@ -4864,8 +4857,8 @@ function Library:MakeWindow(Configs)
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center
 		})
-		local ButtonEntries, ClosingHandlers = {}, {}
-		local Dialog = {Closing = false, Pending = false}
+		local ButtonEntries: any, ClosingHandlers: any = {}, {}
+		local Dialog: any = {Closing = false, Pending = false}
 		Runtime.Dialog = Dialog
 
 		local function Reflow()
@@ -4932,7 +4925,8 @@ function Library:MakeWindow(Configs)
 		local function ApplyAlignment(Value)
 			Value = tostring(Value or "Center"):lower()
 			Alignment = Value == "left" and "Left" or Value == "right" and "Right" or "Center"
-			ButtonsLayout.HorizontalAlignment = Enum.HorizontalAlignment[Alignment]
+			ButtonsLayout.HorizontalAlignment = if Alignment == "Left" then Enum.HorizontalAlignment.Left
+				else if Alignment == "Right" then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Center
 		end
 
 		local function NormalizeButtonStyle(Style, LegacyPrimary)
@@ -4942,7 +4936,7 @@ function Library:MakeWindow(Configs)
 		end
 
 		local function ApplyButtonStyle(Entry)
-			local Palette = type(Entry.Color) == "table" and Entry.Color or {}
+			local Palette: any = type(Entry.Color) == "table" and Entry.Color or {}
 			local BackgroundSource = Palette.Background or Palette.BackgroundColor3 or Palette.Color or Palette.Theme or Palette[1]
 			if BackgroundSource == nil and type(Entry.Color) ~= "table" then
 				BackgroundSource = Entry.Color
@@ -5060,7 +5054,7 @@ function Library:MakeWindow(Configs)
 			return true
 		end
 
-		local function FindButton(Identifier)
+		local function FindButton(Identifier: any): any?
 			if type(Identifier) == "number" then return ButtonEntries[Identifier] end
 			for _, Entry in ipairs(ButtonEntries) do
 				if Identifier == Entry.Handle or Identifier == Entry.Button or Identifier == Entry.Name or Identifier == Entry.Button.Text then
@@ -5348,7 +5342,7 @@ function Library:MakeWindow(Configs)
 		PopupConfigs.Options = {}
 		local Buttons = Configs.Buttons or Configs.Options or {}
 		for _, Button in ipairs(type(Buttons) == "table" and Buttons or {}) do
-			local Option = type(Button) == "table" and table.clone(Button) or {Title = Button}
+			local Option: any = type(Button) == "table" and table.clone(Button) or {Title = Button}
 			Option.Style = Option.Variant or Option.Style or "Primary"
 			table.insert(PopupConfigs.Options, Option)
 		end
@@ -5381,7 +5375,7 @@ function Library:MakeWindow(Configs)
 
 
 	local ContainerList = {}
-	local ConfigTab
+	local ConfigTab: any
 	local FavoriteTabCounts = {}
 	ScreenGui.Destroying:Connect(function()
 		for _, Container in ipairs(ContainerList) do Container:Destroy() end
@@ -5401,7 +5395,7 @@ function Library:MakeWindow(Configs)
 		Configs = type(Configs) == "table" and Configs or {Title = Configs}
 		local TitleSource = tostring(Configs[1] or Configs.Title or Configs.Name or "Section")
 		local Expanded = Configs.Opened == true or (Configs.Opened == nil and Configs.Expanded == true)
-		local Section = {
+		local Section: any = {
 			_Window = Window,
 			_Tabs = {},
 			_Order = 0,
@@ -5530,7 +5524,7 @@ function Library:MakeWindow(Configs)
 		end
 		function Section:MakeTab(TabConfigs, IconName)
 			if self._Destroyed then return nil end
-			local Options = type(TabConfigs) == "table" and table.clone(TabConfigs)
+			local Options: any = type(TabConfigs) == "table" and table.clone(TabConfigs)
 				or {Title = TabConfigs, Icon = IconName}
 			Options.Section = self
 			local Tab = Window:MakeTab(Options)
@@ -5618,7 +5612,7 @@ function Library:MakeWindow(Configs)
 			}), "Theme")
 			Make("Corner", Selected, UDim.new(0.5, 0))
 		else
-			TIcon = false
+			TIcon = nil
 		end
 		
 		local Container = InsertTheme(Create("ScrollingFrame", Containers, {
@@ -5652,7 +5646,7 @@ function Library:MakeWindow(Configs)
 		local InitiallySelected = not ActiveTab and not Hidden and not Configs.Locked
 		Container.Visible = InitiallySelected
 		
-		local Tab = {}
+		local Tab: any = {}
 		if Section then
 			table.insert(Section._Tabs, Tab)
 			if Section._Arrow and Section._Arrow.Parent then Section._Arrow.Visible = true end
@@ -5692,9 +5686,9 @@ function Library:MakeWindow(Configs)
 		end
 
 		local TabVisible = true
-		local TabElements = {}
+		local TabElements: any = {}
 		local ElementParent = Container
-		local CurrentContentSection
+	local CurrentContentSection: any
 		local function Tabs()
 			if Tab._Destroyed or not TabVisible then return false end
 			if Tab:IsLocked() then
@@ -5764,7 +5758,7 @@ function Library:MakeWindow(Configs)
 			Tab._Destroyed = true
 			while next(TabElements) do
 				local Element = next(TabElements)
-				Element:Destroy()
+				if Element then Element:Destroy() end
 			end
 			local TabIndex
 			for Index, TabData in ipairs(Library.Tabs) do
@@ -5853,11 +5847,11 @@ function Library:MakeWindow(Configs)
 				Library.SectionIndicators[Indicator] = {Label = SectionLabel, Override = Override}
 				Library:ApplySectionStyle(Indicator)
 
-				local Section = {}
+				local Section: any = {}
 				local SectionOption = {type = "Section", Name = SectionName, func = Section}
 				table.insert(Library.Options, SectionOption)
 				function Section:Visible(Bool)
-					if Bool == nil then SectionFrame.Visible = not SectionFrame.Visible return end
+					if Bool == nil then SectionFrame.Visible = not SectionFrame.Visible; return end
 					SectionFrame.Visible = Bool
 				end
 				function Section:Destroy()
@@ -5947,7 +5941,7 @@ function Library:MakeWindow(Configs)
 					Rotation = Expanded and 0 or -90, Visible = Collapsible
 				}), "Text")
 			end
-			local Section = {_Elements = {}, _Container = Content, _Destroyed = false}
+			local Section: any = {_Elements = {}, _Container = Content, _Destroyed = false}
 			local SectionOption = {type = "Section", Name = SectionName, func = Section}
 			table.insert(Library.Options, SectionOption)
 			function Section:SetExpanded(Value)
@@ -5986,7 +5980,7 @@ function Library:MakeWindow(Configs)
 				while next(self._Elements) do
 					local Element = next(self._Elements)
 					self._Elements[Element] = nil
-					Element:Destroy()
+					if Element then Element:Destroy() end
 				end
 				local Index = table.find(Library.Options, SectionOption)
 				if Index then table.remove(Library.Options, Index) end
@@ -6000,7 +5994,7 @@ function Library:MakeWindow(Configs)
 			end
 			Section.SetTitle = Section.Set
 			function Section:GetTitle() return SectionLabel.Text end
-			setmetatable(Section, {__index = function(_, Key)
+			setmetatable(Section :: any, {__index = function(_, Key): any
 				if type(Key) ~= "string" or not Key:match("^Add") or Key == "AddSection" or type(Tab[Key]) ~= "function" then return nil end
 				return function(Self, ...)
 					if Self._Destroyed or Tab._Destroyed then return nil end
@@ -6039,7 +6033,7 @@ function Library:MakeWindow(Configs)
 				BorderSizePixel = 0
 			}), "Stroke")
 			local ThemeEntry = Library.Instances[#Library.Instances]
-			local Divider = {}
+			local Divider: any = {}
 
 			function Divider:SetColor(Value)
 				local Key, Kind
@@ -6107,21 +6101,21 @@ function Library:MakeWindow(Configs)
 			
 			local Frame, LabelFunc = ButtonFrame(ElementParent, PName, PDesc, UDim2.new(1, -20), false)
 			
-			local Paragraph = {}
+			local Paragraph: any = {}
 			function Paragraph:Visible(...) Funcs:ToggleVisible(Frame, ...) end
 			function Paragraph:Destroy() Frame:Destroy() end
 			function Paragraph:SetTitle(Val)
-				LabelFunc:SetTitle(GetStr(Val))
+				LabelFunc:SetTitle(DisplayString(GetStr(Val)))
 			end
 			function Paragraph:SetDesc(Val)
-				LabelFunc:SetDesc(GetStr(Val))
+				LabelFunc:SetDesc(DisplayString(GetStr(Val)))
 			end
 			function Paragraph:Set(Val1, Val2)
 				if Val1 and Val2 then
-					LabelFunc:SetTitle(GetStr(Val1))
-					LabelFunc:SetDesc(GetStr(Val2))
+					LabelFunc:SetTitle(DisplayString(GetStr(Val1)))
+					LabelFunc:SetDesc(DisplayString(GetStr(Val2)))
 				elseif Val1 then
-					LabelFunc:SetDesc(GetStr(Val1))
+					LabelFunc:SetDesc(DisplayString(GetStr(Val1)))
 				end
 			end
 			return RegisterFlagObject(Configs.Flag, Paragraph, Frame)
@@ -6134,7 +6128,7 @@ function Library:MakeWindow(Configs)
 			
 			local FButton, LabelFunc = ButtonFrame(ElementParent, BName, BDescription, UDim2.new(1, -20))
 			
-			local ButtonIcon = Create("ImageLabel", FButton, {
+			Create("ImageLabel", FButton, {
 				Size = UDim2.new(0, 14, 0, 14),
 				Position = UDim2.new(1, -10, 0.5),
 				AnchorPoint = Vector2.new(1, 0.5),
@@ -6149,7 +6143,7 @@ function Library:MakeWindow(Configs)
 
 			FButton.Activated:Connect(FireButton)
 			
-			local Button = {}
+			local Button: any = {}
 			function Button:Visible(...) Funcs:ToggleVisible(FButton, ...) end
 			function Button:Destroy() FButton:Destroy() end
 			function Button:SetTitle(Value) LabelFunc:SetTitle(DisplayString(Value)) end
@@ -6192,21 +6186,27 @@ function Library:MakeWindow(Configs)
 			local KeybindSaveId
 			if HasKeybind then
 				ControlKeybindIndex += 1
-				local ExplicitId = type(Configs.KeybindSaveId) == "string" and Configs.KeybindSaveId ~= "" and Configs.KeybindSaveId
-				local FlagId = type(Flag) == "string" and Flag ~= "" and Flag
+				local ExplicitId: string? = nil
+				if type(Configs.KeybindSaveId) == "string" and Configs.KeybindSaveId ~= "" then ExplicitId = Configs.KeybindSaveId end
+				local FlagId: string? = nil
+				if type(Flag) == "string" and Flag ~= "" then FlagId = Flag end
 				local Scope = "place:" .. tostring(game.PlaceId) .. ":toggle:"
 				KeybindSaveId = Scope .. (ExplicitId or (FlagId and "flag:" .. FlagId)
 					or ("order:" .. ControlKeybindIndex .. ":" .. tostring(TName)))
 			end
 			local Destroyed = false
-			local Binding
-			local ToggleControl = {}
-			local DragInput, DragMoveConnection, DragEndConnection
-			local DragStartX, DragStartY, DragStartCenter
+			local Binding: any
+			local ToggleControl: any = {}
+			local DragInput: InputObject? = nil
+			local DragMoveConnection: RBXScriptConnection? = nil
+			local DragEndConnection: RBXScriptConnection? = nil
+			local ClickEndConnection: RBXScriptConnection? = nil
+			local DragStartX, DragStartY, DragStartCenter = 0, 0, 0
 			local Dragged, Scrolled = false, false
 			local SuppressActivation, ActivationToken = false, 0
-			local PositionTween, TransparencyTween
-			local FinishDrag
+			local PositionTween: Tween? = nil
+			local TransparencyTween: Tween? = nil
+			local FinishDrag: any
 			local Button, LabelFunc = ButtonFrame(ElementParent, TName, TDesc, UDim2.new(1, -38))
 			
 			local ToggleHolder = InsertTheme(Create("Frame", Button, {
@@ -6214,7 +6214,7 @@ function Library:MakeWindow(Configs)
 				Position = UDim2.new(1, -10, 0.5),
 				AnchorPoint = Vector2.new(1, 0.5),
 				BackgroundColor3 = Theme["Color Stroke"]
-			}), "Stroke")Make("Corner", ToggleHolder, UDim.new(0.5, 0))
+			}), "Stroke"); Make("Corner", ToggleHolder, UDim.new(0.5, 0))
 			
 			local Slider = Create("Frame", ToggleHolder, {
 				BackgroundTransparency = 1,
@@ -6232,10 +6232,10 @@ function Library:MakeWindow(Configs)
 				AutoButtonColor = false,
 				Selectable = false,
 				Active = true
-			}), "Theme")Make("Corner", Toggle, UDim.new(0.5, 0))
+			}), "Theme"); Make("Corner", Toggle, UDim.new(0.5, 0))
 			local KnobHalfWidth = Toggle.Size.X.Offset / 2
 			
-			local function SetToggleVisual(Value, Instant)
+			local function SetToggleVisual(Value: boolean, Instant: boolean?)
 				if PositionTween then
 					PositionTween:Cancel()
 					PositionTween = nil
@@ -6256,7 +6256,7 @@ function Library:MakeWindow(Configs)
 				end
 			end
 
-			local function SetToggle(Value, Force, Silent)
+			local function SetToggle(Value: boolean, Force: boolean?, Silent: boolean?)
 				if Destroyed or type(Value) ~= "boolean" then return false end
 				if Default == Value and not Force then return true end
 				if DragInput and FinishDrag then FinishDrag(false) end
@@ -6295,7 +6295,6 @@ function Library:MakeWindow(Configs)
 			Toggle.InputBegan:Connect(function(Input)
 				local InputType = Input.UserInputType
 				if Destroyed or DragInput or ToggleControl.Locked or not Button.Interactable
-					or (Binding and Binding.Waiting)
 					or (InputType ~= Enum.UserInputType.MouseButton1 and InputType ~= Enum.UserInputType.Touch) then
 					return
 				end
@@ -6369,15 +6368,49 @@ function Library:MakeWindow(Configs)
 				end)
 			end)
 
+			-- A nested keybind button can consume TextButton.Activated on some executors.
+			-- Complete row clicks from the input pair, while keeping Activated as a fallback.
+			if HasKeybind then
+				Button.InputBegan:Connect(function(Input)
+					local InputType = Input.UserInputType
+					if Destroyed or not Button.Interactable or DragInput or ToggleControl.Locked
+						or (InputType ~= Enum.UserInputType.MouseButton1 and InputType ~= Enum.UserInputType.Touch)
+						or IsPointInside(ToggleHolder, Input.Position)
+						or (Binding and Binding:ContainsInput(Input)) then return end
+					if ClickEndConnection then ClickEndConnection:Disconnect() end
+					local StartPosition = Input.Position
+					ClickEndConnection = UserInputService.InputEnded:Connect(function(Ended)
+						if InputType == Enum.UserInputType.Touch and Ended ~= (Input :: any) then return end
+						if InputType == Enum.UserInputType.MouseButton1 and Ended.UserInputType ~= InputType then return end
+						if ClickEndConnection then ClickEndConnection:Disconnect(); ClickEndConnection = nil end
+						local EndPosition = Ended.Position
+						if Destroyed or DragInput or ToggleControl.Locked or not Button.Interactable
+							or (EndPosition - StartPosition).Magnitude > 10
+							or not IsPointInside(Button, EndPosition)
+							or (Binding and Binding:ContainsInput(Ended)) then return end
+						if Binding and Binding.Waiting then Binding:SetWaiting(false) end
+						SuppressActivation = true
+						ActivationToken += 1
+						local Token = ActivationToken
+						task.delay(0.1, function()
+							if ActivationToken == Token then SuppressActivation = false end
+						end)
+						if SetToggle(not Default) then PlayUISound() end
+					end)
+				end)
+			end
+
 			Button.Activated:Connect(function(Input)
 				if Destroyed or SuppressActivation or DragInput or not Button.Interactable then return end
-				if Binding and (Binding.Waiting or Binding:ContainsInput(Input)) then return end
+				if Binding and Binding:ContainsInput(Input) then return end
+				if Binding and Binding.Waiting then Binding:SetWaiting(false) end
 				if SetToggle(not Default) then PlayUISound() end
 			end)
 
 			function ToggleControl:Visible(...) Funcs:ToggleVisible(Button, ...) end
 			function ToggleControl:Destroy()
 				if Destroyed then return end
+				if ClickEndConnection then ClickEndConnection:Disconnect(); ClickEndConnection = nil end
 				if FinishDrag then FinishDrag(false) end
 				if Binding then Binding:Destroy() end
 				Destroyed = true
@@ -6450,6 +6483,7 @@ function Library:MakeWindow(Configs)
 				})
 			end
 			Button.Destroying:Connect(function()
+				if ClickEndConnection then ClickEndConnection:Disconnect(); ClickEndConnection = nil end
 				if FinishDrag then FinishDrag(false) end
 				Destroyed = true
 				if Binding then Binding:Destroy() end
@@ -6580,7 +6614,6 @@ function Library:MakeWindow(Configs)
 			Make("Gradient", DropFrame, {Rotation = 60})
 
 			local SearchFrame
-			local SearchIcon
 			local SearchInputFrame
 			local SearchInput
 			local SearchPlaceholderLabel
@@ -6597,7 +6630,7 @@ function Library:MakeWindow(Configs)
 
 				Make("Corner", SearchFrame, UDim.new(0, 4))
 
-				SearchIcon = InsertTheme(Create("ImageLabel", SearchFrame, {
+				InsertTheme(Create("ImageLabel", SearchFrame, {
 					Size = UDim2.fromOffset(SearchConfig.IconSize, SearchConfig.IconSize),
 					Position = UDim2.new(0, SearchConfig.IconPosition, 0.5),
 					AnchorPoint = Vector2.new(0, 0.5),
@@ -6763,7 +6796,7 @@ function Library:MakeWindow(Configs)
 				})
 			}), "ScrollBar")
 
-			local ScrollSize, WaitClick = 5
+			local ScrollSize, WaitClick = 5, false
 
 			local function Disable()
 				if not NoClickFrame.Visible or WaitClick then return end
@@ -6893,7 +6926,7 @@ function Library:MakeWindow(Configs)
                 end
             end))
 
-			local AddNewOptions, GetOptions, AddOption, RemoveOption, Selected, SetSearchEnabled, SetPrefixOnly
+			local AddNewOptions: any, GetOptions: any, AddOption: any, RemoveOption: any, Selected: any, SetSearchEnabled: any, SetPrefixOnly: any
 
 			do
 				local Default = type(OpDefault) ~= "table" and {OpDefault} or OpDefault
@@ -6909,7 +6942,7 @@ function Library:MakeWindow(Configs)
 					MultiMin = MultiMax
 				end
 
-				local Options = {}
+				local Options: any = {}
 				local SearchNameCache = setmetatable({}, {__mode = "k"})
 				local NextOptionOrder = 0
 
@@ -6917,7 +6950,7 @@ function Library:MakeWindow(Configs)
 				local FavoriteGold = Color3.fromRGB(255, 197, 74)
 				local FavoriteGoldHover = Color3.fromRGB(255, 225, 145)
 				local FavoriteColorTweenInfo = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-				local function UpdateFavoriteVisual(Entry, AnimateColor)
+				local function UpdateFavoriteVisual(Entry: any, AnimateColor: boolean?)
 					if not FavoriteEnabled then return end
 					Entry.Holder.LayoutOrder = Entry.Favorite and Entry.SortIndex - 100000000 or Entry.SortIndex
 					if Entry.StarIcon then
@@ -7443,7 +7476,7 @@ function Library:MakeWindow(Configs)
 
 				TrackDropdownConnection(SearchInput:GetPropertyChangedSignal("Text"):Connect(UpdateSearch))
 
-				local Dropdown = {}
+				local Dropdown: any = {}
 
 				if FavoriteEnabled then
 					TrackDropdownConnection(Connection.ThemeChanged:Connect(function()
@@ -7636,13 +7669,13 @@ function Library:MakeWindow(Configs)
 			local Flag = Configs[5] or Configs.Flag or false
 			local Callback = Funcs:GetCallback(Configs, 4)
 
-			local PlayerOptions = {}
+			local PlayerOptions: any = {}
 			local PlayerSearchNames = setmetatable({}, {__mode = "k"})
 			local PlayerConnections = {}
 			local SelectedPlayers = {}
-			local PlayerDropdown
+			local PlayerDropdown: any
 
-			local function IsWhitelisted(Player)
+			local function IsWhitelisted(Player: Player): boolean
 				if #Whitelist == 0 then
 					return false
 				end
@@ -7673,11 +7706,11 @@ function Library:MakeWindow(Configs)
 				return false
 			end
 
-			local function GetPlayerText(Player)
+			local function GetPlayerText(Player: Player): string
 				return Display and Player.DisplayName or Player.Name
 			end
 
-			local function CreatePlayerData(Player)
+			local function CreatePlayerData(Player: Player): any
 				return {
 					Player = Player,
 					Name = GetPlayerText(Player),
@@ -7729,7 +7762,7 @@ function Library:MakeWindow(Configs)
 				return GetPlayerText(Player)
 			end
 
-			local function CreatePlayerDataIfValid(Player)
+			local function CreatePlayerDataIfValid(Player: Player?): any?
 				if not Player or not Player.Parent then
 					return
 				end
@@ -7752,7 +7785,7 @@ function Library:MakeWindow(Configs)
 				return PlayerData
 			end
 
-			local function CreatePlayerOption(Player)
+			local function CreatePlayerOption(Player: Player)
 				local PlayerData = CreatePlayerDataIfValid(Player)
 
 				if PlayerData and PlayerDropdown then
@@ -7818,7 +7851,7 @@ function Library:MakeWindow(Configs)
 
 					if Value.Thumbnail and Value.Thumbnail ~= "" then return end
 					task.spawn(function()
-						local Success, Content = pcall(function()
+					local Success, Content = pcall(function(): string
 							return Players:GetUserThumbnailAsync(
 								Value.UserId,
 								Enum.ThumbnailType.HeadShot,
@@ -7900,7 +7933,7 @@ function Library:MakeWindow(Configs)
 				RemovePlayerOption(Player)
 			end))
 
-			local PlayersElement = {}
+			local PlayersElement: any = {}
 
 			function PlayersElement:Get()
 				if MultiSelect then
@@ -8021,7 +8054,7 @@ function Library:MakeWindow(Configs)
 			local SName = Configs[1] or Configs.Name or Configs.Title or TranslateText(ControlsConfig.Titles.Selector)
 			local SDesc = Configs.Desc or Configs.Description or ""
 			local Options = Configs[2] or Configs.Options
-			local SOptions = type(Options) == "table" and table.clone(Options) or {}
+			local SOptions: any = type(Options) == "table" and table.clone(Options) or {}
 			local SDefault = FirstDefined(Configs[3], Configs.Default, 1)
 			local Callback = Funcs:GetCallback(Configs, 4)
 			local Flag = Configs[5] or Configs.Flag or false
@@ -8110,7 +8143,7 @@ function Library:MakeWindow(Configs)
 				Text = "..."
 			}), "Text")
 
-			local Selector = {}
+			local Selector: any = {}
 			local Destroyed = false
 			local Index = 0
 			local CanPrevious, CanNext = false, false
@@ -8122,7 +8155,7 @@ function Library:MakeWindow(Configs)
 				return tostring(Option)
 			end
 
-			local function FindOption(Value)
+			local function FindOption(Value: any): number?
 				for i, Option in ipairs(SOptions) do
 					if Option == Value or (type(Value) == "string" and (tostring(Option) == Value or OptionText(Option) == Value)) then
 						return i
@@ -8138,7 +8171,7 @@ function Library:MakeWindow(Configs)
 				return nil
 			end
 
-			local function ValidIndex(Value)
+			local function ValidIndex(Value: any): number?
 				if type(Value) ~= "number" or Value ~= Value or Value == math.huge or Value == -math.huge then
 					return nil
 				end
@@ -8183,7 +8216,7 @@ function Library:MakeWindow(Configs)
 				if not CanNext then RightHover.BackgroundTransparency = 1 end
 			end
 
-			local function NotifyChange(OldIndex, OldValue, Silent, IncludeIndex)
+			local function NotifyChange(OldIndex: number, OldValue: any, Silent: boolean?, IncludeIndex: boolean?)
 				Update()
 				local Value = SOptions[Index]
 				if OldValue ~= Value or (IncludeIndex and OldIndex ~= Index) then
@@ -8194,7 +8227,7 @@ function Library:MakeWindow(Configs)
 				end
 			end
 
-			local function Select(NewIndex, Silent)
+			local function Select(NewIndex: number?, Silent: boolean?): boolean
 				NewIndex = ValidIndex(NewIndex)
 				if Destroyed or not NewIndex or NewIndex < 1 or NewIndex > #SOptions or NewIndex == Index then
 					return false
@@ -8299,7 +8332,7 @@ function Library:MakeWindow(Configs)
 				if #SOptions == 0 then
 					Index = 0
 				else
-					local RestoredIndex = OldIndex == 0 and CheckFlag(Flag) and FindOption(GetFlag(Flag))
+					local RestoredIndex = if OldIndex == 0 and CheckFlag(Flag) then FindOption(GetFlag(Flag)) else nil
 					Index = (OldIndex > 0 and FindOption(OldValue)) or RestoredIndex or math.clamp(math.max(OldIndex, 1), 1, #SOptions)
 				end
 				NotifyChange(OldIndex, OldValue, Silent)
@@ -8379,7 +8412,7 @@ function Library:MakeWindow(Configs)
 			Configs = type(Configs) == "table" and Configs or type(Configs) == "string" and {Configs} or {}
 			local Range = type(Configs.Value) == "table" and Configs.Value or {}
 
-			local function Finite(Input)
+			local function Finite(Input: any): number?
 				local Number = tonumber(Input)
 				if not Number or Number ~= Number or math.abs(Number) == math.huge then return nil end
 				return Number
@@ -8469,7 +8502,7 @@ function Library:MakeWindow(Configs)
 				Visible = ShowValue
 			}), "Text")
 
-			local ProgressBar = {
+			local ProgressBar: any = {
 				__type = "ProgressBar",
 				Value = {Min = Min, Max = Max, Default = Value},
 				Indeterminate = Indeterminate,
@@ -8485,18 +8518,18 @@ function Library:MakeWindow(Configs)
 				UIElements = {Container = Holder, Bar = Track, Fill = Fill, Value = ValueLabel}
 			}
 			local Destroyed = false
-			local ValueTween
-			local LoopTween
-			local VisibilityConnection
-			local FrameVisibilityConnection
-			local FlagConnection
+			local ValueTween: Tween? = nil
+			local LoopTween: Tween? = nil
+			local VisibilityConnection: RBXScriptConnection? = nil
+			local FrameVisibilityConnection: RBXScriptConnection? = nil
+			local FlagConnection: RBXScriptConnection? = nil
 
-			local function GetRatio(Number)
+			local function GetRatio(Number: number): number
 				if Max == Min then return Number >= Max and 1 or 0 end
 				return math.clamp((Number - Min) / (Max - Min), 0, 1)
 			end
 
-			local function FormatNumber(Number)
+			local function FormatNumber(Number: number): string
 				if Number % 1 == 0 then return tostring(Number) end
 				return tostring(tonumber(string.format("%.2f", Number)))
 			end
@@ -8541,9 +8574,9 @@ function Library:MakeWindow(Configs)
 						{Position = UDim2.fromScale(1, 0)})
 				end
 				if ProgressBar.Paused or ProgressBar.Locked or not Frame.Visible or not Container.Visible then
-					LoopTween:Pause()
+					assert(LoopTween):Pause()
 				else
-					LoopTween:Play()
+					assert(LoopTween):Play()
 				end
 			end
 
@@ -8559,13 +8592,13 @@ function Library:MakeWindow(Configs)
 					ValueTween = TweenService:Create(Fill,
 						TweenInfo.new(ProgressBar.AnimationDuration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
 						{Size = Target})
-					ValueTween:Play()
+					assert(ValueTween):Play()
 				else
 					Fill.Size = Target
 				end
 			end
 
-			local function SetValue(NewValue, Silent, Instant)
+			local function SetValue(NewValue: any, Silent: boolean?, Instant: boolean?)
 				if Destroyed then return Value end
 				local Number = Finite(NewValue)
 				if not Number then return Value end
@@ -8752,8 +8785,8 @@ function Library:MakeWindow(Configs)
 				Destroyed = true
 				StopValueTween()
 				StopLoop()
-				VisibilityConnection:Disconnect()
-				FrameVisibilityConnection:Disconnect()
+				if VisibilityConnection then VisibilityConnection:Disconnect() end
+				if FrameVisibilityConnection then FrameVisibilityConnection:Disconnect() end
 				if FlagConnection then FlagConnection:Disconnect() end
 			end)
 
@@ -8771,14 +8804,14 @@ function Library:MakeWindow(Configs)
 			Configs = type(Configs) == "table" and Configs or type(Configs) == "string" and {Configs} or {}
 			local SName = Configs[1] or Configs.Name or Configs.Title or TranslateText(ControlsConfig.Titles.Slider)
 			local SDesc = Configs.Desc or Configs.Description or ""
-			local function Finite(Input, Fallback)
+			local function Finite(Input: any, Fallback: number?): number?
 				local Number = tonumber(Input)
 				return Number and Number == Number and math.abs(Number) < math.huge and Number or Fallback
 			end
-			local Min = Finite(Configs[2] or Configs.MinValue or Configs.Min, ControlsConfig.Slider.Min)
-			local Max = Finite(Configs[3] or Configs.MaxValue or Configs.Max, ControlsConfig.Slider.Max)
+			local Min = assert(Finite(Configs[2] or Configs.MinValue or Configs.Min, ControlsConfig.Slider.Min))
+			local Max = assert(Finite(Configs[3] or Configs.MaxValue or Configs.Max, ControlsConfig.Slider.Max))
 			if Min > Max then Min, Max = Max, Min end
-			local Step = math.abs(Finite(Configs[4] or Configs.Increase, ControlsConfig.Slider.Step))
+			local Step = math.abs(assert(Finite(Configs[4] or Configs.Increase, ControlsConfig.Slider.Step)))
 			if Step <= 0 then Step = 1 end
 			local Callback = Funcs:GetCallback(Configs, 6)
 			local LiveUpdate = FirstDefined(Configs.LiveUpdate, Configs.UpdateOnDrag, Configs.UpdateWhileDragging, true) ~= false
@@ -8801,7 +8834,7 @@ function Library:MakeWindow(Configs)
 				BorderSizePixel = 0, ClipsDescendants = true
 			}), "Stroke")
 			Make("Corner", ValueBackground, UDim.new(0, 6))
-			if Editable then ValueBackground.Text = "" ValueBackground.AutoButtonColor = false end
+			if Editable then ValueBackground.Text = ""; ValueBackground.AutoButtonColor = false end
 			local LabelVal = InsertTheme(Create(Editable and "TextBox" or "TextLabel", ValueBackground, {
 				Name = "SliderValue", Size = UDim2.new(1, -12, 1, 0), Position = UDim2.fromOffset(6, 0),
 				BackgroundTransparency = 1, Text = "", TextColor3 = Theme["Color Text"],
@@ -8834,12 +8867,17 @@ function Library:MakeWindow(Configs)
 			})
 			Make("Corner", SliderIcon)
 
-			local Value
+			local Value: number
 			local Destroyed, Editing, WritingValue, Dragging = false, false, false, false
 			local Hovering, ValueHovering = false, false
-			local ActiveInput, DragStartValue, WasScrolling
-			local MoveConnection, EndConnection, FocusConnection, EditInputConnection
-			local Connections, Tweens = {}, {}
+			local ActiveInput: InputObject? = nil
+			local DragStartValue: number? = nil
+			local WasScrolling: boolean? = nil
+			local MoveConnection: RBXScriptConnection? = nil
+			local EndConnection: RBXScriptConnection? = nil
+			local FocusConnection: RBXScriptConnection? = nil
+			local EditInputConnection: RBXScriptConnection? = nil
+			local Connections: {RBXScriptConnection}, Tweens = {}, {}
 			local MotionInfo = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 			local StyleInfo = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 			local function Connect(Signal, Handler)
@@ -8848,7 +8886,7 @@ function Library:MakeWindow(Configs)
 				return Connection
 			end
 			local function StopTween(Key)
-				if Tweens[Key] then Tweens[Key]:Cancel() Tweens[Key] = nil end
+				if Tweens[Key] then Tweens[Key]:Cancel(); Tweens[Key] = nil end
 			end
 			local function Animate(Key, Object, Info, Properties)
 				StopTween(Key)
@@ -8880,7 +8918,7 @@ function Library:MakeWindow(Configs)
 					})
 				end
 			end
-			local function RefreshValue(Immediate)
+			local function RefreshValue(Immediate: boolean?)
 				if Destroyed or Value == nil then return end
 				if not Editing then
 					WritingValue = true
@@ -8889,7 +8927,7 @@ function Library:MakeWindow(Configs)
 				end
 				local Fraction = Max == Min and 0 or math.clamp((Value - Min) / (Max - Min), 0, 1)
 				if Immediate or Dragging then
-					StopTween("Position") StopTween("Fill")
+					StopTween("Position"); StopTween("Fill")
 					SliderIcon.Position = UDim2.fromScale(Fraction, 0.5)
 					Indicator.Size = UDim2.fromScale(Fraction, 1)
 				else
@@ -8907,20 +8945,20 @@ function Library:MakeWindow(Configs)
 			DragTarget.Size = UDim2.new(1, -(ValueWidth + 8), 1, 0)
 			local function RefreshLayout()
 				if Destroyed then return end
-				local Width = Button.AbsoluteSize.X / math.max(UIScale, 0.01)
+				local Width = ((Button :: any).AbsoluteSize.X :: number) / math.max(UIScale, 0.01)
 				if Width <= 0 then return end
 				local ControlWidth = math.min(math.clamp(Width * 0.42, ValueWidth + 38, 220), math.max(ValueWidth, Width - 48))
 				SliderHolder.Size = UDim2.new(0, ControlWidth, 1, 0)
 				DragTarget.Visible = ControlWidth >= ValueWidth + 28
 				LabelFunc:SetReservedWidth(ControlWidth + 24 + ElementHorizontalPadding)
 			end
-			local function SetValue(Input, Silent, Force)
+			local function SetValue(Input: any, Silent: boolean?, Force: boolean?)
 				if Destroyed then return false end
 				local Number = Finite(Input)
 				if not Number then return false end
 				Number = math.clamp(Number, Min, Max)
 				if Number ~= Max then Number = math.clamp(Min + math.floor((Number - Min) / Step + 0.5) * Step, Min, Max) end
-				Number = math.clamp(tonumber(string.format("%.15g", Number)), Min, Max)
+				Number = math.clamp(tonumber(string.format("%.15g", Number)) or Number, Min, Max)
 				local Changed = Value ~= Number
 				Value = Number
 				RefreshValue(Force)
@@ -8933,7 +8971,7 @@ function Library:MakeWindow(Configs)
 			local function EndEdit(Commit)
 				if not Editing then return end
 				Editing = false
-				if EditInputConnection then EditInputConnection:Disconnect() EditInputConnection = nil end
+				if EditInputConnection then EditInputConnection:Disconnect(); EditInputConnection = nil end
 				local Draft = LabelVal.Text
 				if LabelVal:IsFocused() then LabelVal:ReleaseFocus() end
 				if Commit and CanInteract() and Draft ~= "" then
@@ -8947,16 +8985,16 @@ function Library:MakeWindow(Configs)
 				if not Dragging then return end
 				Dragging = false
 				ActiveInput = nil
-				if MoveConnection then MoveConnection:Disconnect() MoveConnection = nil end
-				if EndConnection then EndConnection:Disconnect() EndConnection = nil end
-				if FocusConnection then FocusConnection:Disconnect() FocusConnection = nil end
+				if MoveConnection then MoveConnection:Disconnect(); MoveConnection = nil end
+				if EndConnection then EndConnection:Disconnect(); EndConnection = nil end
+				if FocusConnection then FocusConnection:Disconnect(); FocusConnection = nil end
 				Container.ScrollingEnabled = WasScrolling
 				local Changed = Value ~= DragStartValue
 				DragStartValue = nil
 				RefreshInteraction()
 				if Commit and Changed and not LiveUpdate and not Destroyed then Funcs:FireCallback(Callback, Value) end
 			end
-			local function UpdateFromPosition(ScreenX)
+			local function UpdateFromPosition(ScreenX: number)
 				local Width = SliderBar.AbsoluteSize.X
 				if Width <= 0 then return end
 				local Fraction = math.clamp((ScreenX - SliderBar.AbsolutePosition.X) / Width, 0, 1)
@@ -8996,10 +9034,10 @@ function Library:MakeWindow(Configs)
 				end)
 				Connect(LabelVal.Focused, function()
 					if Destroyed then return end
-					if not CanInteract() then LabelVal:ReleaseFocus() RefreshValue(true) return end
+					if not CanInteract() then LabelVal:ReleaseFocus(); RefreshValue(true); return end
 					FinishDrag(true)
 					if Destroyed then return end
-					if not CanInteract() then LabelVal:ReleaseFocus() RefreshValue(true) return end
+					if not CanInteract() then LabelVal:ReleaseFocus(); RefreshValue(true); return end
 					Editing = true
 					WritingValue = true
 					LabelVal.Text = ""
@@ -9028,11 +9066,11 @@ function Library:MakeWindow(Configs)
 					if Cursor > 0 then LabelVal.CursorPosition = math.min(#BeforeCursor, #Clean) + 1 end
 					WritingValue = false
 				end)
-				Connect(ValueBackground.MouseEnter, function() ValueHovering = true RefreshInteraction() end)
-				Connect(ValueBackground.MouseLeave, function() ValueHovering = false RefreshInteraction() end)
+				Connect(ValueBackground.MouseEnter, function() ValueHovering = true; RefreshInteraction() end)
+				Connect(ValueBackground.MouseLeave, function() ValueHovering = false; RefreshInteraction() end)
 			end
-			Connect(DragTarget.MouseEnter, function() Hovering = true RefreshInteraction() end)
-			Connect(DragTarget.MouseLeave, function() Hovering = false RefreshInteraction() end)
+			Connect(DragTarget.MouseEnter, function() Hovering = true; RefreshInteraction() end)
+			Connect(DragTarget.MouseLeave, function() Hovering = false; RefreshInteraction() end)
 			Connect(DragTarget.InputBegan, BeginDrag)
 			local function StopInteraction()
 				FinishDrag(false)
@@ -9062,7 +9100,7 @@ function Library:MakeWindow(Configs)
 				for _, Connection in ipairs(Connections) do Connection:Disconnect() end
 			end
 			Connect(Button.Destroying, Cleanup)
-			local Slider = {_OnSectionHidden = StopInteraction}
+			local Slider: any = {_OnSectionHidden = StopInteraction}
 			function Slider:Set(Val1, Val2)
 				if type(Val1) == "string" then
 					LabelFunc:SetTitle(Val1)
@@ -9079,7 +9117,7 @@ function Library:MakeWindow(Configs)
 				if type(Added) == "function" then Added(Value) end
 			end
 			function Slider:Visible(...) Funcs:ToggleVisible(Button, ...) end
-			function Slider:Destroy() Cleanup() Button:Destroy() end
+			function Slider:Destroy() Cleanup(); Button:Destroy() end
 			RefreshLayout()
 			if not SetValue(Default, false, true) then SetValue(Min, false, true) end
 			if Destroyed then return Slider end
@@ -9135,7 +9173,7 @@ function Library:MakeWindow(Configs)
 				BackgroundTransparency = 1
 			})
 
-			local TextBox = {}
+			local TextBox: any = {}
 			TextBox.OnChanging = false
 
 			local function ApplyMod(Text)
@@ -9187,7 +9225,7 @@ function Library:MakeWindow(Configs)
 			local Changing = false
 			local LastSubmitted = ""
 
-			local function Input(Silent)
+			local function Input(Silent: boolean?)
 				if not Button.Interactable then return end
 				local Text = ApplyMod(TextBoxInput.Text)
 				if type(TextBox.OnChanging) == "function" then
@@ -9312,7 +9350,7 @@ function Library:MakeWindow(Configs)
 			local MinHeight = math.clamp(tonumber(Configs.MinHeight) or 64, 48, Height)
 			local AutoResize = Configs.AutoResize ~= false
 			local TextSize = math.clamp(tonumber(Configs.TextSize) or 12, 10, 28)
-			local function NormalizeMaxLength(Value)
+			local function NormalizeMaxLength(Value): number?
 				if Value == nil or Value == false then return nil end
 				local Number = tonumber(Value)
 				if not Number or Number ~= Number or Number < 0 or Number == math.huge then return nil end
@@ -9453,7 +9491,7 @@ function Library:MakeWindow(Configs)
 
 			local LineHeight = TextService:GetTextSize("Mg", TextSize, Input.Font, Vector2.new(1000, 1000)).Y
 
-			local TextArea = {OnChanging = false}
+			local TextArea: any = {OnChanging = false}
 			local Changing = false
 			local LastSubmitted
 			local Hovering = false
@@ -9486,7 +9524,7 @@ function Library:MakeWindow(Configs)
 				Counter.TextColor3 = Count >= MaxLength and Theme["Color Theme"] or Theme["Color Dark Text"]
 			end
 
-			local function MeasureText(Text)
+			local function MeasureText(Text): number?
 				local Width = Input.AbsoluteSize.X / EffectiveScale()
 				if Width < 1 then return end
 				return TextService:GetTextSize(Text, TextSize, Input.Font, Vector2.new(math.floor(Width), 100000)).Y
@@ -9826,7 +9864,7 @@ function Library:MakeWindow(Configs)
 			local Toggle = Configs.Toggle ~= false
 			local Enabled = Toggle and (Configs.Enabled == true or Configs.State == true or DefaultValue == true) or false
 			local Callback = Funcs:GetCallback(Configs, 3)
-			local Keybind = {}
+			local Keybind: any = {}
 			local Binding
 			local Button, LabelFunc = ButtonFrame(ElementParent, KName, KDesc, UDim2.new(1, -38), false)
 
@@ -9884,7 +9922,7 @@ function Library:MakeWindow(Configs)
 		end
 		function Tab:AddColorPicker(Configs)
 			Configs = type(Configs) == "table" and Configs or type(Configs) == "string" and {Configs} or {}
-			local ColorPicker = {}
+			local ColorPicker: any = {}
 			local ColorConnections = {}
 
 			local function TrackColorConnection(ConnectionObject)
@@ -9910,7 +9948,7 @@ function Library:MakeWindow(Configs)
 				ShowHex = true
 			end
 
-			local function ParseHex(Value)
+			local function ParseHex(Value: any): Color3?
 				if typeof(Value) ~= "string" then
 					return nil
 				end
@@ -9938,7 +9976,7 @@ function Library:MakeWindow(Configs)
 				return Color3.fromRGB(R, G, B)
 			end
 
-			local function ColorToHex(Color)
+			local function ColorToHex(Color: Color3): string
 				return string.format(
 					"#%02X%02X%02X",
 					math.floor(Color.R * 255 + 0.5),
@@ -9947,7 +9985,7 @@ function Library:MakeWindow(Configs)
 				)
 			end
 
-			local function ColorToRGB(Color)
+			local function ColorToRGB(Color: Color3): string
 				return string.format(
 					"%d,%d,%d",
 					math.floor(Color.R * 255 + 0.5),
@@ -9956,13 +9994,13 @@ function Library:MakeWindow(Configs)
 				)
 			end
 
-			local function ParseRGB(Value)
+			local function ParseRGB(Value: any): Color3?
 				if typeof(Value) ~= "string" then
 					return nil
 				end
 
-				local R, G, B = Value:match("^(%d+),(%d+),(%d+)$")
-				R, G, B = tonumber(R), tonumber(G), tonumber(B)
+				local Red, Green, Blue = Value:match("^(%d+),(%d+),(%d+)$")
+				local R, G, B = tonumber(Red), tonumber(Green), tonumber(Blue)
 
 				if not R or not G or not B then
 					return nil
@@ -9975,7 +10013,7 @@ function Library:MakeWindow(Configs)
 				return Color3.fromRGB(R, G, B)
 			end
 
-			local function ParseBrickColor(Value)
+			local function ParseBrickColor(Value: any): (Color3?, string?)
 				if typeof(Value) == "BrickColor" then
 					return Value.Color, Value.Name
 				end
@@ -9984,7 +10022,7 @@ function Library:MakeWindow(Configs)
 					return nil
 				end
 
-				local Success, BrickColorValue = pcall(BrickColor.new, Value)
+				local Success, BrickColorValue = pcall(BrickColor.new, Value :: any)
 
 				if not Success or not BrickColorValue then
 					return nil
@@ -9997,7 +10035,7 @@ function Library:MakeWindow(Configs)
 				return BrickColorValue.Color, BrickColorValue.Name
 			end
 
-			local function ParseColor(Value)
+			local function ParseColor(Value: any): (Color3?, string?)
 				if typeof(Value) == "Color3" then
 					return Value, "Color3"
 				end
@@ -10013,7 +10051,7 @@ function Library:MakeWindow(Configs)
 						return HexColor, "Color3"
 					end
 
-					local BrickColorValue, BrickColorName = ParseBrickColor(Value)
+					local BrickColorValue = ParseBrickColor(Value)
 
 					if BrickColorValue then
 						return BrickColorValue, "BrickColorName"
@@ -10024,11 +10062,9 @@ function Library:MakeWindow(Configs)
 			end
 
 			local Default = Configs[2] or Configs.Default or ControlsConfig.ColorPicker.Default
-			local CurrentColor, DefaultFormat = ParseColor(Default)
-
-			if not CurrentColor then
-				CurrentColor = assert(ParseColor(ControlsConfig.ColorPicker.Default), "Config.Library.Controls.ColorPicker.Default is invalid.")
-			end
+			local ParsedColor, DefaultFormat = ParseColor(Default)
+			local CurrentColor: Color3 = ParsedColor
+				or assert(ParseColor(ControlsConfig.ColorPicker.Default), "Config.Library.Controls.ColorPicker.Default is invalid.")
 
 			if Flag and CheckFlag(Flag) then
 				local SavedColor = GetFlag(Flag)
@@ -10062,17 +10098,17 @@ function Library:MakeWindow(Configs)
 				OutputFormat = "BrickColor"
 			end
 
-			local function GetOutput(Color)
+			local function GetOutput(Color: Color3): (any, string)
 				local Hex = ColorToHex(Color)
 
 				if OutputFormat == "BrickColor" then
-					local Success, BrickColorValue = pcall(BrickColor.new, Color)
+					local Success, BrickColorValue = pcall(BrickColor.new, Color :: any)
 
 					if Success and BrickColorValue then
 						return BrickColorValue, Hex
 					end
 				elseif OutputFormat == "BrickColorName" then
-					local Success, BrickColorValue = pcall(BrickColor.new, Color)
+					local Success, BrickColorValue = pcall(BrickColor.new, Color :: any)
 
 					if Success and BrickColorValue then
 						return BrickColorValue.Name, Hex
@@ -10103,10 +10139,10 @@ function Library:MakeWindow(Configs)
 					break
 				end
 
-				local ParsedColor = ParseColor(Color)
+				local PresetColor = ParseColor(Color)
 
-				if ParsedColor and not HasColor(ParsedColor) then
-					table.insert(RecentColors, ParsedColor)
+				if PresetColor and not HasColor(PresetColor) then
+					table.insert(RecentColors, PresetColor)
 				end
 			end
 
@@ -10606,7 +10642,7 @@ function Library:MakeWindow(Configs)
 			local BrightnessValue = CreateSliderValueLabel(BrightnessLabel)
 
 			local Expanded = false
-			local CurrentColorValue = CurrentColor
+			local CurrentColorValue: Color3 = assert(CurrentColor)
 			local Hue, Saturation, Brightness = CurrentColor:ToHSV()
 
 			local function RefreshColorDisplay(Color)
@@ -10668,8 +10704,8 @@ function Library:MakeWindow(Configs)
 				RefreshRecent()
 			end
 
-			local IndicatorTargets = setmetatable({}, {__mode = "k"})
-			local IndicatorUpdateConnection
+			local IndicatorTargets: any = setmetatable({}, {__mode = "k"})
+			local IndicatorUpdateConnection: RBXScriptConnection? = nil
 
 			local function StopIndicatorAnimation()
 				if IndicatorUpdateConnection then
@@ -10708,13 +10744,13 @@ function Library:MakeWindow(Configs)
 				end)
 			end
 
-			local function UpdateIndicators(Animate)
+			local function UpdateIndicators(Animate: boolean?)
 				UpdateIndicator(HueIndicator, HueBackground, Hue, Animate == true)
 				UpdateIndicator(SaturationIndicator, SaturationBackground, Saturation, Animate == true)
 				UpdateIndicator(BrightnessIndicator, BrightnessBackground, Brightness, Animate == true)
 			end
 
-			local function UpdateGradients(Component)
+			local function UpdateGradients(Component: string?)
 				if Component == "Brightness" then return end
 				if Component ~= "Saturation" then
 					SaturationGradient.Color = ColorSequence.new({
@@ -10743,7 +10779,7 @@ function Library:MakeWindow(Configs)
 					RGBInput.Text = ColorToRGB(Color)
 				end
 
-				UpdateGradients()
+				UpdateGradients(nil)
 				UpdateIndicators(true)
 
 				if Flag then
@@ -10806,9 +10842,9 @@ function Library:MakeWindow(Configs)
 			end
 
 			local FinishColorDrag
-			local PickerScaleTween
-			local PickerBackdropTween
-			local PickerArrowTween
+			local PickerScaleTween: Tween? = nil
+			local PickerBackdropTween: Tween? = nil
+			local PickerArrowTween: Tween? = nil
 			local PopupTweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 			local PopupAnimationToken = 0
 
@@ -10854,7 +10890,7 @@ function Library:MakeWindow(Configs)
 				PickerArrowTween = TweenService:Create(Arrow, PopupTweenInfo, {
 					Rotation = Expanded and 180 or 0
 				})
-				if not Expanded then
+				if not Expanded and PickerScaleTween then
 					PickerScaleTween.Completed:Once(function(State)
 						if Token == PopupAnimationToken and State == Enum.PlaybackState.Completed
 							and not Expanded and PopupOverlay.Parent then
@@ -10863,14 +10899,14 @@ function Library:MakeWindow(Configs)
 					end)
 				end
 
-				PickerScaleTween:Play()
-				PickerBackdropTween:Play()
-				PickerArrowTween:Play()
+				if PickerScaleTween then PickerScaleTween:Play() end
+				if PickerBackdropTween then PickerBackdropTween:Play() end
+				if PickerArrowTween then PickerArrowTween:Play() end
 				if Expanded then task.defer(UpdateIndicators) end
 			end
 
 			PreviewButton.Activated:Connect(function()
-				SetExpanded()
+				SetExpanded(nil)
 			end)
 			CloseButton.Activated:Connect(function()
 				SetExpanded(false)
@@ -10879,7 +10915,7 @@ function Library:MakeWindow(Configs)
 				SetExpanded(false)
 			end)
 
-			local function GetSliderValue(Input, Background)
+			local function GetSliderValue(Input: InputObject, Background: any): number?
 				local Width = Background.AbsoluteSize.X
 				if Width <= 0 then return nil end
 				return math.clamp((Input.Position.X - Background.AbsolutePosition.X) / Width, 0, 1)
@@ -10888,11 +10924,11 @@ function Library:MakeWindow(Configs)
 			local HueDragging = false
 			local SaturationDragging = false
 			local BrightnessDragging = false
-			local DragInput
-			local MoveConnection
-			local EndConnection
-			local FocusConnection
-			local PreviousScrolling
+			local DragInput: InputObject? = nil
+			local MoveConnection: RBXScriptConnection? = nil
+			local EndConnection: RBXScriptConnection? = nil
+			local FocusConnection: RBXScriptConnection? = nil
+			local PreviousScrolling: boolean = false
 
 			local function UpdateHue(Input)
 				local NewHue = GetSliderValue(Input, HueBackground)
@@ -10922,9 +10958,9 @@ function Library:MakeWindow(Configs)
 				if not ActiveIndicator then return end
 				HueDragging, SaturationDragging, BrightnessDragging = false, false, false
 				DragInput = nil
-				if MoveConnection then MoveConnection:Disconnect() MoveConnection = nil end
-				if EndConnection then EndConnection:Disconnect() EndConnection = nil end
-				if FocusConnection then FocusConnection:Disconnect() FocusConnection = nil end
+				if MoveConnection then MoveConnection:Disconnect(); MoveConnection = nil end
+				if EndConnection then EndConnection:Disconnect(); EndConnection = nil end
+				if FocusConnection then FocusConnection:Disconnect(); FocusConnection = nil end
 				Container.ScrollingEnabled = PreviousScrolling
 				ActiveIndicator.Size = UDim2.fromOffset(10, 19)
 				if Commit then ApplyHSV(not LiveUpdate, true, "Brightness") end
@@ -11217,7 +11253,7 @@ function Library:MakeWindow(Configs)
 				if Configs[Name] ~= nil then return Configs[Name] end
 				return CodeConfig[Name]
 			end
-			local function BooleanOption(Name, Alternate)
+			local function BooleanOption(Name: string, Alternate: string?)
 				if Configs[Name] ~= nil or Alternate and Configs[Alternate] ~= nil then
 					return Configs[Name] == true or Alternate and Configs[Alternate] == true or false
 				end
@@ -11238,9 +11274,9 @@ function Library:MakeWindow(Configs)
 				end
 				return Position
 			end
-			local function NumberOption(Value, Default, Minimum, Maximum)
-				local Number = tonumber(Value)
-				if not Number or Number ~= Number then Number = Default end
+			local function NumberOption(Value, Default: number, Minimum: number, Maximum: number): number
+				local Number = tonumber(Value) or Default
+				if Number ~= Number then Number = Default end
 				return math.clamp(Number, Minimum, Maximum)
 			end
 			local InitialCode = NormalizeCode(Configs.Code or Configs.Source or Configs.Text or CodeConfig.Source)
@@ -11295,12 +11331,12 @@ function Library:MakeWindow(Configs)
 			local ExecuteSpinDuration = NumberOption(ReadOption("ExecuteSpinDuration"), CodeConfig.ExecuteSpinDuration, 0.2, 3)
 			local Editable, Focused, Destroyed, RefreshQueued, Executing = false, false, false, false, false
 			local Lines, StyledLines, LineOffsets, LineCount, MaxLineWidth = {}, {}, {}, 1, 0
-			local HighlightCache, Cached = {}, 0
+			local HighlightCache: {[string]: {any}}, Cached = {}, 0
 			local WidthCache, WidthCached = {}, 0
 			local LineLabels, NumberLabels, SelectionFrames, Buttons = {}, {}, {}, {}
 			local Measurements, MeasurementCount = {}, 0
-			local MeasurementTexts = setmetatable({}, {__mode = "k"})
-			local QueueRefresh, QueueGeometry, QueueDiagnostics
+			local MeasurementTexts: any = setmetatable({}, {__mode = "k"})
+			local QueueRefresh: any, QueueGeometry: any, QueueDiagnostics: any
 			local RenderVersion, DrawnVersion, DrawnFirst, DrawnLast = 0, -1, 0, 0
 			local DrawnActiveRow
 			local CopyToken, ExecutionToken = 0, 0
@@ -11309,17 +11345,21 @@ function Library:MakeWindow(Configs)
 			local PairOpen = {['"'] = '"', ["'"] = "'", ["`"] = "`", ["("] = ")", ["["] = "]", ["{"] = "}"}
 			local PairClose = {["("] = ")", ["["] = "]", ["{"] = "}"}
 			local ClosingCharacters = {["\""] = true, ["'"] = true, ["`"] = true, [")"] = true, ["]"] = true, ["}"] = true}
-			local SpinTween, BodyTween, FlashTween
+			local SpinTween: Tween? = nil
+			local BodyTween: Tween? = nil
+			local FlashTween: Tween? = nil
 			local ShakeToken = 0
 			local ExternalConnections = {}
 			local ActionPointer, PastePending, Saving = false, false, false
-			local FlushText, TextQueued, TextWasEditing
-			local BlinkToken, CaretFadeTween, CaretMoveTween = 0, nil, nil
-			local Diagnostics, RuntimeDiagnostic, Shown, DiagByLine, DiagToken = {}, nil, {}, {}, 0
+			local FlushText: any, TextQueued: boolean?, TextWasEditing: boolean = nil, nil, false
+			local BlinkToken = 0
+			local CaretFadeTween: Tween? = nil
+			local CaretMoveTween: Tween? = nil
+			local Diagnostics: any, RuntimeDiagnostic: any, Shown: any, DiagByLine: any, DiagToken = {}, nil, {}, {}, 0
 			local UndoStack, RedoStack, LastHistoryTime = {}, {}, 0
 			local ErrorColor = CodeConfig.ErrorColor.Dark
 			local Palette = {}
-			local Code = {}
+			local Code: any = {}
 
 			local function IsLuaLanguage()
 				local Name = Language:lower()
@@ -11428,7 +11468,7 @@ function Library:MakeWindow(Configs)
 				}), "DarkText")
 				local Scale = Create("UIScale", Button, {Scale = 1})
 				local IconScale = Create("UIScale", Icon, {Name = "IconScale", Scale = 1})
-				local Entry = {
+				local Entry: any = {
 					ActionName = Name,
 					Button = Button,
 					Icon = Icon,
@@ -11439,7 +11479,7 @@ function Library:MakeWindow(Configs)
 					Press = false
 				}
 				Buttons[#Buttons + 1] = Entry
-				function Entry.Update(Instant)
+				function Entry.Update(Instant: boolean?)
 					if Destroyed then return end
 					local TargetAlpha = Entry.Hover and 0.8 or 1
 					local TargetScale = Entry.Press and 0.92 or 1
@@ -11643,10 +11683,10 @@ function Library:MakeWindow(Configs)
 				if FlashTween then FlashTween:Cancel() end
 				Body.BackgroundColor3 = BodyColor(Editable):Lerp(ErrorColor, 0.22)
 				FlashTween = TweenService:Create(Body, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundColor3 = BodyColor(Editable)})
-				FlashTween:Play()
+				if FlashTween then FlashTween:Play() end
 			end
 
-			local function MeasureCaretWidth(Text)
+			local function MeasureCaretWidth(Text: string): number?
 				if Text == "" then return 0 end
 				local Entry = Measurements[Text]
 				if not Entry then
@@ -11669,7 +11709,7 @@ function Library:MakeWindow(Configs)
 				return math.max(0, Width - ProbeWidth) / EffectiveScale()
 			end
 
-			local MeasureWidth
+			local MeasureWidth: (string) -> number
 			do
 				local WidthProbe = "M"
 				local WidthBounds = Vector2.new(1000000, 100000)
@@ -11762,10 +11802,12 @@ function Library:MakeWindow(Configs)
 				["|"] = true, ["?"] = true
 			}
 
-			local function HighlightCode(Source, State)
+			local function HighlightCode(Source: string, State: string?)
 				local Colors = Palette
-				local Output, Stack, Index, Length, Previous = {}, {}, 1, #Source, nil
-				local ExpectTypeName, ExpectFunction, FinalContext = false, false, nil
+				local Output, Stack, Index, Length = {}, {}, 1, #Source
+				local Previous: string? = nil
+				local ExpectTypeName, ExpectFunction = false, false
+				local FinalContext: string? = nil
 				if type(State) == "string" then
 					for Mode in State:gmatch("[^|]+") do
 						if Mode == "b" or Mode:match("^i%d+$") or Mode:match("^[sc]=*$") or Mode:match("^q[\"']z?$") then
@@ -11773,7 +11815,7 @@ function Library:MakeWindow(Configs)
 						end
 					end
 				end
-				local function Add(Text, Kind)
+				local function Add(Text: string, Kind: string)
 					if Text == "" then return end
 					local Last = Output[#Output]
 					if Last and Last[3] == Kind and (Kind == "String" or Kind == "Comment" or Kind == "Plain") then
@@ -11782,7 +11824,7 @@ function Library:MakeWindow(Configs)
 						Output[#Output + 1] = {Text, Colors[Kind], Kind}
 					end
 				end
-				local function EscapeEnd(Start)
+				local function EscapeEnd(Start: number): number
 					local Next = Source:sub(Start + 1, Start + 1)
 					if Next == "u" and Source:sub(Start + 2, Start + 2) == "{" then
 						local Finish = Source:find("}", Start + 3, true)
@@ -11791,11 +11833,11 @@ function Library:MakeWindow(Configs)
 						local Digits = Source:sub(Start + 2, Start + 3):match("^%x%x")
 						if Digits then return Start + 4 end
 					elseif Next:match("%d") then
-						return Start + 1 + #Source:sub(Start + 1, Start + 3):match("^%d+")
+					return Start + 1 + #(Source:sub(Start + 1, Start + 3):match("^%d+") or "")
 					end
 					return math.min(Length + 1, Start + 2)
 				end
-				local function NumberEnd(Start)
+				local function NumberEnd(Start: number): number
 					local Finish, Pattern = Start, "[%d_]"
 					local Prefix = Source:sub(Start, Start + 1):lower()
 					if Prefix == "0x" then
@@ -11860,7 +11902,7 @@ function Library:MakeWindow(Configs)
 							local Finish = EscapeEnd(Index)
 							Add(Source:sub(Index, Finish - 1), "Escape")
 							if Source:sub(Index + 1, Index + 1) == "z" then
-								local Whitespace = Source:sub(Finish):match("^%s*")
+							local Whitespace = Source:sub(Finish):match("^%s*") or ""
 								Add(Whitespace, "String")
 								Finish += #Whitespace
 								Stack[#Stack] = "q" .. Quote .. "z"
@@ -11902,7 +11944,7 @@ function Library:MakeWindow(Configs)
 							Stack[#Stack + 1] = "q" .. Char
 							Index += 1
 						elseif Char:match("%s") then
-							local Text = Rest:match("^%s+")
+							local Text = Rest:match("^%s+") or ""
 							Add(Text, "Plain")
 							Index += #Text
 						elseif Char:match("%d") or Char == "." and Source:sub(Index + 1, Index + 1):match("%d") then
@@ -11910,13 +11952,13 @@ function Library:MakeWindow(Configs)
 							Add(Source:sub(Index, Finish - 1), "Number")
 							Index, Previous = Finish, "Number"
 						elseif Char == "@" and Rest:match("^@[%a_]") then
-							local Text = Rest:match("^@[%a_][%w_]*")
+							local Text = Rest:match("^@[%a_][%w_]*") or ""
 							Add(Text, "Attribute")
 							Index += #Text
 						else
 							local Identifier = Rest:match("^[%a_][%w_]*")
 							if Identifier then
-								local After = Rest:sub(#Identifier + 1):match("^%s*(.*)")
+								local After = Rest:sub(#Identifier + 1):match("^%s*(.*)") or ""
 								local Call = After:sub(1, 1) == "(" or After:sub(1, 1) == '"' or After:sub(1, 1) == "'" or After:match("^%[(=*)%[") ~= nil
 								local Kind = "Plain"
 								local Member = Previous == "." or Previous == ":"
@@ -11978,12 +12020,12 @@ function Library:MakeWindow(Configs)
 				if Last and Last:sub(1, 1) == "q" and Last:sub(3, 3) ~= "z" then table.remove(Stack) end
 				return Output, #Stack > 0 and table.concat(Stack, "|") or nil, FinalContext
 			end
-			local function CodeContext(Source, Position)
+			local function CodeContext(Source: string, Position: number): (string, string?, boolean?)
 				local Prefix = Source:sub(1, math.clamp(Position - 1, 0, #Source))
 				local State, Context
 				for Line in (Prefix .. "\n"):gmatch("(.-)\n") do
-					local Tokens
-					Tokens, State, Context = HighlightCode(Line, State)
+				local _, NextState, NextContext = HighlightCode(Line, State)
+				State, Context = NextState, NextContext
 				end
 				if Context then
 					local Mode = Context:sub(1, 1)
@@ -11995,17 +12037,17 @@ function Library:MakeWindow(Configs)
 						local Slashes = Prefix:match("(\\*)$") or ""
 						return "string", "`", #Slashes % 2 == 1
 					end
-					if Mode == "s" then return "longstring" end
-					if Mode == "c" then return "comment" end
+					if Mode == "s" then return "longstring", nil, nil end
+					if Mode == "c" then return "comment", nil, nil end
 				end
-				return "code"
+				return "code", nil, nil
 			end
 
-			local function BuildRichLine(Tokens)
+			local function BuildRichLine(Tokens: any): string
 				local Parts = table.create(#Tokens)
 				for Index, Segment in ipairs(Tokens) do
 					local Value = EscapeRich(Segment[1])
-					local Color = Segment[2]
+					local Color: Color3? = Segment[2]
 					if Color then
 						Value = string.format('<font color="#%02X%02X%02X">%s</font>',
 							math.floor(Color.R * 255 + 0.5),
@@ -12017,8 +12059,8 @@ function Library:MakeWindow(Configs)
 				return table.concat(Parts)
 			end
 
-			local function CursorRow()
-				if RenderedCode ~= Input.Text or Input.CursorPosition < 1 then return nil end
+			local function CursorRow(): (number?, number?)
+				if RenderedCode ~= Input.Text or Input.CursorPosition < 1 then return nil, nil end
 				local Position = math.clamp(Input.CursorPosition, 1, #Input.Text + 1)
 				local Low, High, Row = 1, LineCount, 1
 				while Low <= High do
@@ -12109,11 +12151,11 @@ function Library:MakeWindow(Configs)
 				Input.TextTransparency = 1
 				HighlightLayer.Visible = true
 			end
-			local function CursorLocation()
+			local function CursorLocation(): (number?, number?, number?)
 				local Row, Position = CursorRow()
-				if not Row then return nil end
+				if not Row or not Position then return nil, nil, nil end
 				local X = MeasureCaretWidth(Lines[Row]:sub(1, Position - LineOffsets[Row]))
-				if X == nil then return nil end
+				if X == nil then return nil, nil, nil end
 				if #Lines[Row] > 0 and Position - LineOffsets[Row] == #Lines[Row] then X += CodeConfig.CaretEndGap end
 				return X, (Row - 1) * LineHeight, Row
 			end
@@ -12154,16 +12196,16 @@ function Library:MakeWindow(Configs)
 						task.wait(CodeConfig.CaretBlinkOnDuration)
 						if Destroyed or Token ~= BlinkToken then return end
 						CaretFadeTween = TweenService:Create(Caret, Fade, {BackgroundTransparency = 1})
-						CaretFadeTween:Play()
+						if CaretFadeTween then CaretFadeTween:Play() end
 						task.wait(CodeConfig.CaretBlinkFadeDuration + CodeConfig.CaretBlinkOffDuration)
 						if Destroyed or Token ~= BlinkToken then return end
 						CaretFadeTween = TweenService:Create(Caret, Fade, {BackgroundTransparency = 0})
-						CaretFadeTween:Play()
+						if CaretFadeTween then CaretFadeTween:Play() end
 						task.wait(CodeConfig.CaretBlinkFadeDuration)
 					end
 				end)
 			end
-			local LastCaret = {}
+			local LastCaret: any = {}
 			local function UpdateCaret()
 				if Destroyed then return end
 				DrawVisibleLines()
@@ -12182,7 +12224,7 @@ function Library:MakeWindow(Configs)
 					return
 				end
 				local Scale = EffectiveScale()
-				local function Snap(Value) return math.floor(Value * Scale + 0.5) / Scale end
+				local function Snap(Value: number): number return math.floor(Value * Scale + 0.5) / Scale end
 				local Width = math.max(1, math.floor(Option.CaretWidth * Scale + 0.5)) / Scale
 				local Height = Snap(math.clamp(FontSize + 1, 6, math.max(6, LineHeight - 1)))
 				local XPos = Snap(2.5 + Option.CaretNudge + X)
@@ -12197,7 +12239,7 @@ function Library:MakeWindow(Configs)
 				elseif Moved then
 					if CaretMoveTween then CaretMoveTween:Cancel() end
 					CaretMoveTween = TweenService:Create(Caret, TweenInfo.new(CodeConfig.CaretMoveDuration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = Target})
-					CaretMoveTween:Play()
+					if CaretMoveTween then CaretMoveTween:Play() end
 				end
 				if not WasVisible or Moved then StartBlink() end
 				LastCaret.X, LastCaret.Y, LastCaret.Scale = X, Y, Scale
@@ -12274,26 +12316,26 @@ function Library:MakeWindow(Configs)
 				UpdateActions()
 			end
 
-			local ErrorTip, ErrorTipText, ErrorTipToken, ErrorTipPoint = nil, nil, 0, nil
+			local ErrorTip: any, ErrorTipText: any, ErrorTipToken, ErrorTipPoint: Vector2? = nil, nil, 0, nil
 
-			local function SplitLines(Source)
+			local function SplitLines(Source: string): {string}
 				local Result = {}
 				for Line in (Source .. "\n"):gmatch("(.-)\n") do Result[#Result + 1] = Line end
 				return Result
 			end
-			local function ParseErrorLine(Message)
+			local function ParseErrorLine(Message: any): (number?, string, number?)
 				local First = tostring(Message or ""):match("^[^\r\n]*") or ""
 				local Line, Column, Text = First:match(":(%d+):(%d+):%s*(.*)")
-				if Line then return tonumber(Line), Text, tonumber(Column) end
-				Line, Text = First:match(":(%d+):%s*(.*)")
-				if Line then return tonumber(Line), Text end
-				return nil, First
+				if Line then return tonumber(Line), Text or "", tonumber(Column) end
+				local SimpleLine, SimpleText = First:match(":(%d+):%s*(.*)")
+				if SimpleLine then return tonumber(SimpleLine), SimpleText or "", nil end
+				return nil, First, nil
 			end
-			local function MakeLineDiagnostic(SourceLines, Line, Message, Kind, Column)
-				Line = math.clamp(math.floor(tonumber(Line) or #SourceLines), 1, math.max(1, #SourceLines))
-				local Text = SourceLines[Line] or ""
+			local function MakeLineDiagnostic(SourceLines: {string}, Line: number?, Message: string, Kind: string, Column: number?): any
+				local SafeLine = math.clamp(math.floor(tonumber(Line) or #SourceLines), 1, math.max(1, #SourceLines))
+				local Text = SourceLines[SafeLine] or ""
 				local Start = Text:find("%S") or 1
-				local Finish = math.max(Start, #(Text:match("^(.-)%s*$")))
+				local Finish = math.max(Start, #(Text:match("^(.-)%s*$") or ""))
 				if Column then
 					Start = math.clamp(math.floor(Column), 1, #Text + 1)
 					Finish = Start
@@ -12307,14 +12349,10 @@ function Library:MakeWindow(Configs)
 						end
 					end
 				end
-				return {Line = Line, Column = Column, Start = Start, End = Finish, Message = Message, Kind = Kind}
+				return {Line = SafeLine, Column = Column, Start = Start, End = Finish, Message = Message, Kind = Kind}
 			end
-			local function CompilerDiagnostics(Source, SourceLines)
-				local Loader = loadstring
-				if type(Loader) ~= "function" and type(getgenv) == "function" then
-					local Okay, Environment = pcall(getgenv)
-					Loader = Okay and type(Environment) == "table" and Environment.loadstring or nil
-				end
+			local function CompilerDiagnostics(Source: string, SourceLines: {string}): any
+				local Loader = Hub:GetExecutorGlobal("loadstring") or loadstring
 				if type(Loader) ~= "function" then return nil end
 				local Found, Masked, WorkingLines = {}, {}, nil
 				local Candidate = Source
@@ -12355,8 +12393,11 @@ function Library:MakeWindow(Configs)
 				end)
 				return Found
 			end
-			local function LexicalDiagnostics(SourceLines)
-				local Found, Stack, State, OpenLine = {}, {}, nil, nil
+			local function LexicalDiagnostics(SourceLines: {string}): any
+				local Found: any = {}
+				local Stack: any = {}
+				local State: string? = nil
+				local OpenLine: number? = nil
 				local function Report(Line, Start, Finish, Message)
 					if #Found < 6 then
 						Found[#Found + 1] = {
@@ -12377,7 +12418,9 @@ function Library:MakeWindow(Configs)
 								local Symbol = Text:sub(Offset, Offset)
 								local At = Column + Offset - 1
 								if PairClose[Symbol] then
-									Stack[#Stack + 1] = {Symbol, LineNumber, At}
+									local Entry: any = {}
+									Entry[1], Entry[2], Entry[3] = Symbol, LineNumber, At
+									Stack[#Stack + 1] = Entry
 								elseif Symbol == ")" or Symbol == "]" or Symbol == "}" then
 									local Top = Stack[#Stack]
 									if Top and PairClose[Top[1]] == Symbol then
@@ -12385,7 +12428,7 @@ function Library:MakeWindow(Configs)
 									elseif Top then
 										Report(LineNumber, At, At,
 											"Unexpected '" .. Symbol .. "'; expected '" .. PairClose[Top[1]]
-											.. "' to close '" .. Top[1] .. "' from line " .. Top[2] .. ", column " .. Top[3])
+										.. "' to close '" .. Top[1] .. "' from line " .. tostring(Top[2]) .. ", column " .. tostring(Top[3]))
 									else
 										Report(LineNumber, At, At, "Unexpected closing '" .. Symbol .. "' without an opening delimiter")
 									end
@@ -12421,12 +12464,12 @@ function Library:MakeWindow(Configs)
 				end)
 				return Found
 			end
-			local function CollectDiagnostics(Source)
+			local function CollectDiagnostics(Source: string): any
 				if not IsLuaLanguage() then return {} end
 				local SourceLines = SplitLines(Source)
 				return CompilerDiagnostics(Source, SourceLines) or LexicalDiagnostics(SourceLines)
 			end
-			local function ExportDiagnostics(Source)
+			local function ExportDiagnostics(Source: any): any
 				local Result = {}
 				for _, Diagnostic in ipairs(Source) do
 					Result[#Result + 1] = {Line = Diagnostic.Line, Column = Diagnostic.Column, Message = Diagnostic.Message, Kind = Diagnostic.Kind}
@@ -12458,7 +12501,7 @@ function Library:MakeWindow(Configs)
 				local HeaderOrigin = Header.AbsolutePosition
 				ErrorTip.Position = UDim2.fromOffset((X - HeaderOrigin.X) / Scale, (Y - HeaderOrigin.Y) / Scale)
 			end
-			local function ShowErrorTip(Diagnostic, Point, Duration)
+			local function ShowErrorTip(Diagnostic: any, Point: Vector2, Duration: number?)
 				if Destroyed or not Diagnostic or not Holder.Visible then return end
 				if not ErrorTip then
 					ErrorTip = InsertTheme(Create("Frame", Header, {
@@ -12509,7 +12552,7 @@ function Library:MakeWindow(Configs)
 					end)
 				end
 			end
-			local function DiagnosticAtText(Point)
+			local function DiagnosticAtText(Point: Vector2): any?
 				if #Shown == 0 or RenderedCode ~= Input.Text then return nil end
 				local Scale = EffectiveScale()
 				local X = (Point.X - Input.AbsolutePosition.X) / Scale
@@ -12592,7 +12635,7 @@ function Library:MakeWindow(Configs)
 
 				RenderedCode = Input.Text
 				local Highlight = IsLuaLanguage()
-				local State
+				local State: string? = nil
 				local Offset = 1
 				local MeasureLines = {}
 				MaxLineWidth = 0
@@ -12607,9 +12650,9 @@ function Library:MakeWindow(Configs)
 					local Key = tostring(State or "") .. "\0" .. Line
 					local CachedLine = HighlightCache[Key]
 					if not CachedLine then
-						local Rich, NextState = EscapeRich(Line), nil
+						local Rich: string, NextState: string? = EscapeRich(Line), nil
 						if Highlight and type(HighlightCode) == "function" then
-							local Success, Tokens, TokenState = pcall(HighlightCode, Line, State)
+							local Success, Tokens, TokenState = pcall(HighlightCode :: any, Line, State)
 							if Success and type(Tokens) == "table" then
 								local RawParts, Valid = {}, true
 								for _, Segment in ipairs(Tokens) do
@@ -12690,7 +12733,7 @@ function Library:MakeWindow(Configs)
 				end
 				return Stack[#Stack] == Character
 			end
-			local function ExpectedCloser(Source, Position)
+			local function ExpectedCloser(Source: string, Position: number): string?
 				local Character = Source:sub(Position, Position)
 				if Character == "[" then
 					local Equals = Source:sub(1, Position - 1):match("%[(=*)$")
@@ -12761,7 +12804,7 @@ function Library:MakeWindow(Configs)
 				return Head .. Insert .. Tail, #Insert
 			end
 
-			local function PushHistory(Text, Force)
+			local function PushHistory(Text: string, Force: boolean?)
 				local Now = os.clock()
 				if Force or #UndoStack == 0 or Now - LastHistoryTime > 0.7 then
 					if UndoStack[#UndoStack] ~= Text then
@@ -12846,9 +12889,9 @@ function Library:MakeWindow(Configs)
 									Text, Cursor, Selection, QuoteEdit = Previous, Position + 1, -1, true
 									AutoClosers[Position] = nil
 								elseif PairOpen[Character] and (Mode == "code" or Mode == "string" and Delimiter == "`" and Character == "{" and not Escaped) then
-									local TrackedClosing = ExpectedCloser(Text, Position)
+									local TrackedClosing = ExpectedCloser(Text, Position) or PairOpen[Character] or ""
 									local Closing = TrackedClosing
-									if Character == "[" and TrackedClosing ~= "]" and Previous:sub(Position, Position) == "]" then
+					if TrackedClosing ~= "]" and Previous:sub(Position, Position) == "]" then
 										Closing = TrackedClosing:sub(1, -2)
 									end
 									Text = Text:sub(1, Position) .. Closing .. Text:sub(Position + 1)
@@ -12919,7 +12962,7 @@ function Library:MakeWindow(Configs)
 				Focused = true
 				QueueGeometry()
 			end)
-			Input.FocusLost:Connect(function(_, Cause)
+			Input.FocusLost:Connect(function(_: boolean, Cause: InputObject?)
 				TextWasEditing = TextWasEditing or Editable and Focused and Input.Text ~= ObservedCode
 				Focused = false
 				UpdateCaret()
@@ -13014,7 +13057,7 @@ function Library:MakeWindow(Configs)
 				BodyTween = TweenService:Create(Body, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 					BackgroundColor3 = BodyColor(Editable)
 				})
-				BodyTween:Play()
+				if BodyTween then BodyTween:Play() end
 				QueueGeometry()
 				return Editable
 			end
@@ -13202,7 +13245,7 @@ function Library:MakeWindow(Configs)
 				SpinTween = TweenService:Create(ExecuteButton.Icon,
 					TweenInfo.new(ExecuteSpinDuration, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1),
 					{Rotation = -360})
-				SpinTween:Play()
+				if SpinTween then SpinTween:Play() end
 				local Called, Success, Result = pcall(Hub.Execute, Hub, Input.Text, TitleText)
 				if not Called then Success, Result = false, Success end
 				Executing = false
@@ -13261,7 +13304,7 @@ function Library:MakeWindow(Configs)
 					end
 				end)
 			end
-			local function Inside(Object, Point)
+			local function Inside(Object: any, Point: Vector3): boolean
 				local Position, Size = Object.AbsolutePosition, Object.AbsoluteSize
 				return Point.X >= Position.X and Point.Y >= Position.Y and Point.X < Position.X + Size.X and Point.Y < Position.Y + Size.Y
 			end
@@ -13420,7 +13463,7 @@ function Library:MakeWindow(Configs)
 				BackgroundTransparency = 1
 			})
 			
-			local InviteLabel = Create("TextLabel", InviteHolder, {
+			Create("TextLabel", InviteHolder, {
 				Size = UDim2.new(1, 0, 0, 15),
 				Position = UDim2.new(0, 5),
 				TextColor3 = ControlColors.Link,
@@ -13436,14 +13479,17 @@ function Library:MakeWindow(Configs)
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.new(0, 0, 1),
 				BackgroundColor3 = Theme["Color Hub 2"]
-			}), "Frame")Make("Corner", FrameHolder)
+			}), "Frame")
+			Make("Corner", FrameHolder)
 			
 			local ImageLabel = Create("ImageLabel", FrameHolder, {
 				Size = UDim2.new(0, 30, 0, 30),
 				Position = UDim2.new(0, 7, 0, 7),
 				Image = Logo,
 				BackgroundTransparency = 1
-			})Make("Corner", ImageLabel, UDim.new(0, 4))Make("Stroke", ImageLabel)
+			})
+			Make("Corner", ImageLabel, UDim.new(0, 4))
+			Make("Stroke", ImageLabel)
 			
 			local LTitle = InsertTheme(Create("TextLabel", FrameHolder, {
 				Size = UDim2.new(1, -52, 0, 15),
@@ -13478,7 +13524,8 @@ function Library:MakeWindow(Configs)
 				TextSize = 12,
 				TextColor3 = ControlColors.JoinText,
 				BackgroundColor3 = ControlColors.Join
-			})Make("Corner", JoinButton, UDim.new(0, 5))
+			})
+			Make("Corner", JoinButton, UDim.new(0, 5))
 			
 			local ClickDelay
 			JoinButton.Activated:Connect(function()
@@ -13615,7 +13662,7 @@ function Library:MakeWindow(Configs)
 			})
 
 
-			local ExtraLabels = {}
+			local ExtraLabels: {any} = {}
 			WindowKeybindControl = ConfigTab:AddKeybind({
 				Name = TranslateText("Hub keybind"),
 				Value = Window:GetKeybind(),
