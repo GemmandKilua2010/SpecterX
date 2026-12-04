@@ -26,7 +26,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.6"
+		Version = "1.4.7"
 	},
 	Save = {},
 	Settings = {},
@@ -128,6 +128,27 @@ local function ToAssetContentId(Value)
         return ""
     end
     return "rbxassetid://" .. Id
+end
+
+local ResolvedBackgroundImages: {[string]: string} = {}
+
+local function ResolveBackgroundImage(Id: string): string
+    local Cached = ResolvedBackgroundImages[Id]
+    if Cached then return Cached end
+
+    local Content = "rbxassetid://" .. Id
+    local Success, Objects = pcall(game.GetObjects, game, Content)
+    if Success and type(Objects) == "table" then
+        for _, Object in ipairs(Objects) do
+            if typeof(Object) == "Instance" then
+                local Decal = if Object:IsA("Decal") then Object else Object:FindFirstChildWhichIsA("Decal", true)
+                if Decal and Decal.Texture ~= "" then Content = Decal.Texture end
+                Object:Destroy()
+            end
+        end
+        ResolvedBackgroundImages[Id] = Content
+    end
+    return Content
 end
 
 local function ResolveGuiImage(Value)
@@ -1006,6 +1027,7 @@ end
 ScreenGui.Destroying:Connect(function()
     UISound:Destroy()
     if Library._BackgroundSettings then
+        Library._BackgroundSettings.Generation += 1
         Library._BackgroundSettings.Sync = nil
         Library._BackgroundSettings.Owner = nil
         Library._BackgroundSettings.Frame = nil
@@ -2374,7 +2396,7 @@ function Library:GetBackgroundPresets()
     return Presets
 end
 
-Library._BackgroundSettings = {}
+Library._BackgroundSettings = {Generation = 0}
 
 function Library:GetBackgroundEnabled()
     return Library.Save.BackgroundEnabled ~= false
@@ -2395,7 +2417,7 @@ function Library._BackgroundSettings.Apply(SkipSync)
     local Brightness = Library:GetBackgroundImageBrightness() / 100
     local Frame = State.Frame
     if Frame and Frame.Parent then
-        local Image = Enabled and ToAssetContentId(Id) or ""
+        local Image = Enabled and (ResolvedBackgroundImages[Id] or ToAssetContentId(Id)) or ""
         local Transparency = Library:GetBackgroundImageTransparency() / 100
         local Tint = Color3.new(Brightness, Brightness, Brightness)
         local ScaleType = BackgroundScaleTypes[Library:GetBackgroundScale()]
@@ -2414,12 +2436,24 @@ function Library._BackgroundSettings.Apply(SkipSync)
     if Sync and not SkipSync then Sync() end
 end
 
+function Library._BackgroundSettings.Resolve()
+    local State = Library._BackgroundSettings
+    State.Generation += 1
+    local Generation, Id = State.Generation, Library:GetBackground()
+    if Id == "" or ResolvedBackgroundImages[Id] then return end
+    task.spawn(function()
+        ResolveBackgroundImage(Id)
+        if State.Generation == Generation and Library:GetBackground() == Id then State.Apply(true) end
+    end)
+end
+
 function Library:SetBackgroundEnabled(Value)
     if type(Value) ~= "boolean" then return false end
     if Library.Save.BackgroundEnabled == Value then return true end
     Library.Save.BackgroundEnabled = Value
     QueueSettingsSave()
     Library._BackgroundSettings.Apply()
+    if Value then Library._BackgroundSettings.Resolve() end
     return true
 end
 
@@ -2440,6 +2474,7 @@ function Library:SetBackground(NewBackground, Preset)
     Library.Save.BackgroundEnabled = AssetId ~= ""
     QueueSettingsSave()
     Library._BackgroundSettings.Apply()
+    Library._BackgroundSettings.Resolve()
 
     return true
 end
@@ -2501,6 +2536,7 @@ function Library:ResetBackground()
     end
     QueueSettingsSave()
     Library._BackgroundSettings.Apply()
+    Library._BackgroundSettings.Resolve()
 end
 
 function Library._BackgroundSettings.CreateControls(ConfigTab, ExtraLabels)
@@ -3179,6 +3215,7 @@ function Library:MakeWindow(Configs)
 	}), "MainGradient")
     Library._BackgroundSettings.Gradient = MainGradient
     Library._BackgroundSettings.Apply()
+    Library._BackgroundSettings.Resolve()
 
 	Create("UISizeConstraint", MainFrame, {
 		MinSize = Vector2.new(0, 0),
