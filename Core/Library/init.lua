@@ -27,7 +27,7 @@ assert(type(RootTheme) == "string" and type(SharedThemes[RootTheme]) == "table",
 local Library: any = {
 	Themes = SharedThemes,
 	Info = {
-		Version = "1.4.4"
+		Version = "1.4.5"
 	},
 	Save = {},
 	Settings = {},
@@ -3699,6 +3699,10 @@ function Library:MakeWindow(Configs)
 		local RightOffset = Options.RightOffset or 10
 		local Height = 18
 		local KeyIcon
+		local ShakeToken = 0
+		local ShakeTargets: {[GuiObject]: UDim2} = {}
+		local FlashTween: Tween? = nil
+		local FlashBaseColor: Color3? = nil
 		local function GetBooleanOption(Key, Default)
 			if type(Configs[Key]) == "boolean" then return Configs[Key] end
 			return Default
@@ -3731,6 +3735,40 @@ function Library:MakeWindow(Configs)
 			Text = "...",
 			ZIndex = 2
 		}), "Text")
+
+		local function ShakeContainer()
+			if Binding.Destroyed or not Button.Parent then return end
+			ShakeToken += 1
+			local Token = ShakeToken
+			for Object, Position in pairs(ShakeTargets) do
+				if Object.Parent then Object.Position = Position end
+			end
+			table.clear(ShakeTargets)
+			for _, Object in ipairs(Button:GetChildren()) do
+				if Object:IsA("GuiObject") then ShakeTargets[Object] = Object.Position end
+			end
+			for Index, Offset in ipairs({-7, 6, -5, 4, -3, 2, -1, 0}) do
+				task.delay((Index - 1) * 0.03, function()
+					if Binding.Destroyed or Token ~= ShakeToken then return end
+					for Object, Position in pairs(ShakeTargets) do
+						if Object.Parent then Object.Position = Position + UDim2.fromOffset(Offset, 0) end
+					end
+				end)
+			end
+			if FlashTween then FlashTween:Cancel() end
+			if FlashBaseColor then Button.BackgroundColor3 = FlashBaseColor end
+			local BaseColor = Button.BackgroundColor3
+			FlashBaseColor = BaseColor
+			Button.BackgroundColor3 = BaseColor:Lerp(Color3.fromRGB(220, 70, 70), 0.22)
+			local Tween = TweenService:Create(Button, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				BackgroundColor3 = BaseColor
+			})
+			FlashTween = Tween
+			Tween.Completed:Once(function()
+				if Token == ShakeToken then FlashTween, FlashBaseColor = nil, nil end
+			end)
+			Tween:Play()
+		end
 
 		local function Connect(Signal, Callback)
 			local NewConnection = Signal:Connect(Callback)
@@ -3825,7 +3863,7 @@ function Library:MakeWindow(Configs)
 			if not Resolved and not (ForceClear or Options.AllowNone and IsEmptyBindingKey(Key)) then return false end
 			if Resolved then
 				if not self.IsHubKeybind and Keybinds.ConflictsWithHub(Resolved, ReservedHubSpec) then
-					if Notify then Library:NotifyLibrary(TranslateText("This key is reserved for the hub"), nil, Button) end
+					if Notify then ShakeContainer() end
 					return false
 				end
 				for _, DisabledKey in ipairs(DisabledKeys) do
@@ -3884,6 +3922,10 @@ function Library:MakeWindow(Configs)
 		function Binding:Destroy()
 			if self.Destroyed then return end
 			self.Destroyed = true
+			ShakeToken += 1
+			if FlashTween then FlashTween:Cancel(); FlashTween = nil end
+			if FlashBaseColor and Button.Parent then Button.BackgroundColor3 = FlashBaseColor end
+			table.clear(ShakeTargets)
 			self.Waiting = false
 			if CapturingKeybind == self then CapturingKeybind = nil end
 			UnregisterKey()
