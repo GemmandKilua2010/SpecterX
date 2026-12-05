@@ -7806,7 +7806,7 @@ function Library:MakeWindow(Configs)
 			local PName = Configs[1] or Configs.Name or Configs.Title or TranslateText(ControlsConfig.Titles.Players)
 			local PDesc = Configs.Desc or Configs.Description or ""
 			local Display = Configs.Display or false
-			local LocalPlayerEnabled = Configs.LocalPlayer == true
+			local Exclude = Configs.Exclude ~= false
 			local Whitelist = Configs.Whitelist or {}
 			local MultiSelect = Configs.MultiSelect or false
 			local MultiLine = Configs.MultiLine or false
@@ -7863,7 +7863,7 @@ function Library:MakeWindow(Configs)
 					DisplayName = Player.DisplayName,
 					UserName = Player.Name,
 					UserId = Player.UserId,
-					Thumbnail = ""
+					Thumbnail = ("rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"):format(Player.UserId)
 				}
 			end
 
@@ -7913,7 +7913,7 @@ function Library:MakeWindow(Configs)
 					return
 				end
 
-				if not LocalPlayerEnabled and Player == Players.LocalPlayer then
+				if Exclude and Player == Players.LocalPlayer then
 					return
 				end
 
@@ -7986,7 +7986,7 @@ function Library:MakeWindow(Configs)
 						AnchorPoint = Vector2.new(0, 0.5),
 						BackgroundTransparency = 1,
 						Image = Value.Thumbnail or "",
-						ImageTransparency = Value.Thumbnail and 0 or 1
+						ImageTransparency = 0
 					})
 					ThumbnailNodes[OptionButton] = Thumbnail
 
@@ -7995,22 +7995,7 @@ function Library:MakeWindow(Configs)
 					NameLabel.Position = UDim2.new(0, 30, 0, 0)
 					NameLabel.Size = UDim2.new(1, -30, 1, 0)
 
-					if Value.Thumbnail and Value.Thumbnail ~= "" then return end
-					task.spawn(function()
-					local Success, Content = pcall(function(): string
-							return Players:GetUserThumbnailAsync(
-								Value.UserId,
-								Enum.ThumbnailType.HeadShot,
-								Enum.ThumbnailSize.Size100x100
-							)
-						end)
 
-						if Success and Content and Thumbnail.Parent then
-							Value.Thumbnail = Content
-							Thumbnail.Image = Content
-							Thumbnail.ImageTransparency = 0
-						end
-					end)
 				end,
 
 				OnSearch = function(SearchText, Value)
@@ -8057,19 +8042,6 @@ function Library:MakeWindow(Configs)
 				end
 			})
 
-			local InitialPlayers = {}
-
-			for _, Player in ipairs(Players:GetPlayers()) do
-				local PlayerData = CreatePlayerDataIfValid(Player)
-
-				if PlayerData then
-					table.insert(InitialPlayers, PlayerData)
-				end
-			end
-
-			if #InitialPlayers > 0 then
-				PlayerDropdown:Set(InitialPlayers, true)
-			end
 
 			PlayerConnections.PlayerAdded = TrackConnection(Players.PlayerAdded:Connect(function(Player)
 				CreatePlayerOption(Player)
@@ -8078,6 +8050,23 @@ function Library:MakeWindow(Configs)
 			PlayerConnections.PlayerRemoving = TrackConnection(Players.PlayerRemoving:Connect(function(Player)
 				RemovePlayerOption(Player)
 			end))
+
+			task.defer(function()
+				if not PlayerDropdown then return end
+				local InitialPlayers = {}
+	
+				for _, Player in ipairs(Players:GetPlayers()) do
+					local PlayerData = CreatePlayerDataIfValid(Player)
+	
+					if PlayerData then
+						table.insert(InitialPlayers, PlayerData)
+					end
+				end
+	
+				if #InitialPlayers > 0 then
+					PlayerDropdown:Set(InitialPlayers, true)
+				end
+			end)
 
 			local PlayersElement: any = {}
 
