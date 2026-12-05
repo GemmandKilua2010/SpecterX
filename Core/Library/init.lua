@@ -9313,7 +9313,7 @@ function Library:MakeWindow(Configs)
 			local TDefault = FirstDefined(Configs[2], Configs.Default, ControlsConfig.TextBox.Default)
 			local Flag = Configs.Flag
 			if CheckFlag(Flag) then TDefault = GetFlag(Flag) end
-			local TPlaceholderText = TranslateText(tostring(Configs[5] or Configs.PlaceholderText or ControlsConfig.TextBox.Placeholder))
+			local TPlaceholderText = TranslateText(tostring(Configs[5] or Configs.PlaceholderText or Configs.Placeholder or ControlsConfig.TextBox.Placeholder))
 			local TClearText = FirstDefined(Configs[3], Configs.ClearText, ControlsConfig.TextBox.ClearText)
 			local Callback = Funcs:GetCallback(Configs, 4)
 			local Mod = Configs.Mod
