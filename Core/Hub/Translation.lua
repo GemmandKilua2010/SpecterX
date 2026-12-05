@@ -317,6 +317,13 @@ function Translation:Translate(Text, Language)
         if Matched then return Matched end
     end
 
+    for SourceLanguage in pairs(Templates) do
+        if SourceLanguage ~= LanguageKey and SourceLanguage ~= "us" then
+            Matched = MatchAll(SourceLanguage, Dictionary)
+            if Matched then return Matched end
+        end
+    end
+
     return Text
 end
 
