@@ -5,7 +5,7 @@ local player = Players.LocalPlayer
 
 local Module = {}
 
-function Module.FindPlayerByName(Query: string): Player?
+function Module.FindPlayer(Query: string): Player?
 	if Query == "" then return nil end
 	Query = Query:lower()
 
