@@ -7806,7 +7806,7 @@ function Library:MakeWindow(Configs)
 			local PName = Configs[1] or Configs.Name or Configs.Title or TranslateText(ControlsConfig.Titles.Players)
 			local PDesc = Configs.Desc or Configs.Description or ""
 			local Display = Configs.Display or false
-			local LocalPlayerEnabled = Configs.LocalPlayer ~= false
+			local LocalPlayerEnabled = Configs.LocalPlayer == true
 			local Whitelist = Configs.Whitelist or {}
 			local MultiSelect = Configs.MultiSelect or false
 			local MultiLine = Configs.MultiLine or false
