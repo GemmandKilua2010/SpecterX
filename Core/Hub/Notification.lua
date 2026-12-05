@@ -294,17 +294,17 @@ local function readText(data, map)
     local desc = get(map, TEXT_KEYS)
     if title == nil then title = data[1] end
     if desc == nil then desc = data[2] end
-    if title == nil then
-        title = type(Hub) == "table" and type(Hub.Translate) == "function"
-            and Hub:Translate(Config.DefaultTitle)
-            or Config.DefaultTitle
+    if title == nil then title = Config.DefaultTitle end
+    if desc == nil then desc = Config.DefaultDescription end
+
+    title, desc = tostring(title), tostring(desc)
+
+    if type(Hub) == "table" and type(Hub.Translate) == "function" then
+        title = Hub:Translate(title)
+        desc = Hub:Translate(desc)
     end
-    if desc == nil then
-        desc = type(Hub) == "table" and type(Hub.Translate) == "function"
-            and Hub:Translate(Config.DefaultDescription)
-            or Config.DefaultDescription
-    end
-    return clip(tostring(title), Config.MaxTitleLength), clip(tostring(desc), Config.MaxTextLength)
+
+    return clip(title, Config.MaxTitleLength), clip(desc, Config.MaxTextLength)
 end
 local function readDuration(data: any, map: any): number
     local raw = get(map, DURATION_KEYS)
