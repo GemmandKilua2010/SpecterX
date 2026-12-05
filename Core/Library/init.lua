@@ -7614,8 +7614,9 @@ function Library:MakeWindow(Configs)
 				end
 
 				for Index, Value in pairs(DOptions) do
-					AddOption(Index, Value)
+					AddOption(Index, Value, true)
 				end
+				if SearchConfig.Enabled then UpdateSearch() end
 
 				CallbackSelected()
 				UpdateSelected()
@@ -7805,7 +7806,7 @@ function Library:MakeWindow(Configs)
 			Configs = type(Configs) == "table" and Configs or type(Configs) == "string" and {Configs} or {}
 			local PName = Configs[1] or Configs.Name or Configs.Title or TranslateText(ControlsConfig.Titles.Players)
 			local PDesc = Configs.Desc or Configs.Description or ""
-			local Display = Configs.Display or false
+			local Display = Configs.Display ~= nil and Configs.Display ~= false
 			local Exclude = Configs.Exclude ~= false
 			local Whitelist = Configs.Whitelist or {}
 			local MultiSelect = Configs.MultiSelect or false
@@ -7956,10 +7957,16 @@ function Library:MakeWindow(Configs)
 
 			local ThumbnailNodes = setmetatable({}, {__mode = "k"})
 
+			local InitialPlayers = {}
+			for _, Target in Players:GetPlayers() do
+				local Data = CreatePlayerDataIfValid(Target)
+				if Data then table.insert(InitialPlayers, Data) end
+			end
+
 			PlayerDropdown = Tab:AddDropdown({
 				Name = PName,
 				Desc = PDesc,
-				Options = {},
+				Options = InitialPlayers,
 				MultiSelect = MultiSelect,
 				MultiLine = MultiLine,
 				MultiOptions = MultiOptions,
@@ -7994,8 +8001,6 @@ function Library:MakeWindow(Configs)
 
 					NameLabel.Position = UDim2.new(0, 30, 0, 0)
 					NameLabel.Size = UDim2.new(1, -30, 1, 0)
-
-
 				end,
 
 				OnSearch = function(SearchText, Value)
@@ -8051,22 +8056,7 @@ function Library:MakeWindow(Configs)
 				RemovePlayerOption(Player)
 			end))
 
-			task.defer(function()
-				if not PlayerDropdown then return end
-				local InitialPlayers = {}
-	
-				for _, Player in ipairs(Players:GetPlayers()) do
-					local PlayerData = CreatePlayerDataIfValid(Player)
-	
-					if PlayerData then
-						table.insert(InitialPlayers, PlayerData)
-					end
-				end
-	
-				if #InitialPlayers > 0 then
-					PlayerDropdown:Set(InitialPlayers, true)
-				end
-			end)
+
 
 			local PlayersElement: any = {}
 
