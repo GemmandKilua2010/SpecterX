@@ -2,6 +2,12 @@
 
 local Translation: {[string]: {[string]: string}} = {
     BR = {
+        ["Visuals"] = "Visuais",
+        ["Color"] = "Cor",
+        ["Player Visuals"] = "Visuais dos jogadores",
+        ["Player Information"] = "Informações dos jogadores",
+        ["Player Highlight"] = "Destaque dos jogadores",
+        ["Enable Lines"] = "Ativar linhas",
         ["Main"] = "Principal",
         ["Player"] = "Jogador",
         ["Teleport"] = "Teletransporte",
@@ -71,6 +77,12 @@ local Translation: {[string]: {[string]: string}} = {
         ["Refuge"] = "Refúgio",
     },
     US = {
+        ["Visuals"] = "Visuals",
+        ["Color"] = "Color",
+        ["Player Visuals"] = "Player Visuals",
+        ["Player Information"] = "Player Information",
+        ["Player Highlight"] = "Player Highlight",
+        ["Enable Lines"] = "Enable Lines",
         ["Main"] = "Main",
         ["Player"] = "Player",
         ["Teleport"] = "Teleport",
@@ -140,6 +152,12 @@ local Translation: {[string]: {[string]: string}} = {
         ["Refuge"] = "Refuge",
     },
     ES = {
+        ["Visuals"] = "Visuales",
+        ["Color"] = "Color",
+        ["Player Visuals"] = "Visuales de jugadores",
+        ["Player Information"] = "Información de jugadores",
+        ["Player Highlight"] = "Resaltado de jugadores",
+        ["Enable Lines"] = "Activar líneas",
         ["Main"] = "Principal",
         ["Player"] = "Jugador",
         ["Teleport"] = "Teletransporte",
