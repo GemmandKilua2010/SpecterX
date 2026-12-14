@@ -7770,8 +7770,14 @@ function Library:MakeWindow(Configs)
 				Button.Activated:Connect(Minimize)
 				NoClickFrame.InputBegan:Connect(function(Input)
 					local InputType = Input.UserInputType
-					if (InputType == Enum.UserInputType.MouseButton1 or InputType == Enum.UserInputType.Touch)
-						and not IsPointInside(DropFrame, Input.Position) then
+					if not NoClickFrame.Visible or (InputType ~= Enum.UserInputType.MouseButton1 and InputType ~= Enum.UserInputType.Touch) then return end
+
+					local Position = Input.Position
+					local Origin = DropFrame.AbsolutePosition
+					local Size = DropFrame.AbsoluteSize
+
+					if Position.X < Origin.X or Position.X > Origin.X + Size.X
+						or Position.Y < Origin.Y or Position.Y > Origin.Y + Size.Y then
 						Disable()
 					end
 				end)
