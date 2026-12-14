@@ -220,10 +220,20 @@ end
 
 --// State
 
+local function StopSharedFlight()
+    local StopFlight = shared.FlightSystem
+    if type(StopFlight) ~= "function" then return end
+    shared.FlightSystem = nil
+    local Success, Error = pcall(StopFlight)
+    if not Success then warn("[SpecterX] Failed to stop flight: " .. tostring(Error)) end
+end
+
 local PreviousBase = Genv.State.Base
 if type(PreviousBase) == "table" and type(PreviousBase.Destroy) == "function" then
     pcall(PreviousBase.Destroy, PreviousBase)
 end
+
+StopSharedFlight()
 
 Genv.State.Loading = true
 
@@ -390,6 +400,7 @@ end
 local function Cleanup()
     if Destroyed then return end
     Destroyed = true
+    StopSharedFlight()
     local ResetSuccess, ResetError = pcall(Hub.ResetGameSharedState, Hub)
     if not ResetSuccess then warn("[SpecterX] Failed to reset game connections: " .. tostring(ResetError)) end
     for Index = #TrackedProperties, 1, -1 do
