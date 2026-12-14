@@ -7768,8 +7768,13 @@ function Library:MakeWindow(Configs)
 				end
 
 				Button.Activated:Connect(Minimize)
-				NoClickFrame.MouseButton1Down:Connect(Disable)
-				NoClickFrame.MouseButton1Click:Connect(Disable)
+				NoClickFrame.InputBegan:Connect(function(Input)
+					local InputType = Input.UserInputType
+					if (InputType == Enum.UserInputType.MouseButton1 or InputType == Enum.UserInputType.Touch)
+						and not IsPointInside(DropFrame, Input.Position) then
+						Disable()
+					end
+				end)
 				TrackDropdownConnection(MainFrame:GetPropertyChangedSignal("Visible"):Connect(Disable))
 				TrackDropdownConnection(Container:GetPropertyChangedSignal("Visible"):Connect(function()
 					if not Container.Visible then HideInstantly() end
