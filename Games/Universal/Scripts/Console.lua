@@ -22,19 +22,21 @@ local function Disconnect()
     end
 end
 
-local function Render(Self)
+local function Render(Self): ()
     local Label = Self.Label
 
-    if not Label or not Label.Parent then
+    if not Label or not Label:IsA("TextLabel") or not Label.Parent then
         return
     end
 
-    if Label.Text ~= Self.Text then
-        Label.Text = Self.Text
+    local TextLabel = Label :: TextLabel
+
+    if TextLabel.Text ~= Self.Text then
+        TextLabel.Text = Self.Text
     end
 
-    if Self.Color and Label.TextColor3 ~= Self.Color then
-        Label.TextColor3 = Self.Color
+    if Self.Color and TextLabel.TextColor3 ~= Self.Color then
+        TextLabel.TextColor3 = Self.Color
     end
 end
 
