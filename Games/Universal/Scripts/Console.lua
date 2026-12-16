@@ -38,12 +38,13 @@ local function Render(Self)
     end
 end
 
-local function Resolve(Object: Instance)
+local function Resolve(Object: Instance): ()
     if not Object:IsA("TextLabel") then
         return
     end
 
-    local Identifier = string.match(Object.Text, "%[Console:(.-)%]")
+    local Label = Object :: TextLabel
+    local Identifier = string.match(Label.Text, "%[Console:(.-)%]")
     local Self = Identifier and Pending[Identifier]
 
     if not Self then
@@ -51,7 +52,7 @@ local function Resolve(Object: Instance)
     end
 
     Pending[Identifier] = nil
-    Self.Label = Object
+    Self.Label = Label
 
     Render(Self)
     Disconnect()
