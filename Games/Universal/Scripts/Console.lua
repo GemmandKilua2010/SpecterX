@@ -10,15 +10,25 @@ Line.__index = Line
 
 local Pending = {}
 local Connection: RBXScriptConnection?
+local RootConnection: RBXScriptConnection?
 
 local function Normalize(Args)
     return type(Args) == "table" and Args or { Args }
 end
 
 local function Disconnect()
-    if Connection and not next(Pending) then
+    if next(Pending) then
+        return
+    end
+
+    if Connection then
         Connection:Disconnect()
         Connection = nil
+    end
+
+    if RootConnection then
+        RootConnection:Disconnect()
+        RootConnection = nil
     end
 end
 
@@ -97,45 +107,71 @@ local function Create(Args)
     }, Line)
 end
 
-local function Register(Self)
-    Console.Open()
-
-    local Root = CoreGui:FindFirstChild("DevConsoleMaster")
-        or CoreGui:WaitForChild("DevConsoleMaster", 5)
-
-    if not Root then
-        print(Self.Text)
-        return Self
+local function Scan(Root: Instance): ()
+    if not next(Pending) then
+        return
     end
 
+    for _, Object in Root:GetDescendants() do
+        Resolve(Object)
+
+        if not next(Pending) then
+            return
+        end
+    end
+end
+
+local function Attach(Root: Instance): ()
+    if Connection then
+        Connection:Disconnect()
+    end
+
+    Connection = Root.DescendantAdded:Connect(function(Object)
+        if Object:IsA("TextLabel") then
+            task.defer(Resolve, Object)
+        end
+    end)
+
+    task.defer(Scan, Root)
+end
+
+local function Register(Self, Duration: number?)
     Pending[Self.Identifier] = Self
 
-    if not Connection then
-        Connection = Root.DescendantAdded:Connect(function(Object)
-            if Object:IsA("TextLabel") then
-                task.defer(Resolve, Object)
+    local Root = CoreGui:FindFirstChild("DevConsoleMaster")
+
+    if Root then
+        if not Connection then
+            Attach(Root)
+        else
+            task.defer(Scan, Root)
+        end
+    elseif not RootConnection then
+        RootConnection = CoreGui.ChildAdded:Connect(function(Object)
+            if Object.Name == "DevConsoleMaster" then
+                Attach(Object)
+
+                if RootConnection then
+                    RootConnection:Disconnect()
+                    RootConnection = nil
+                end
             end
         end)
     end
 
     print(Self.Text .. " [Console:" .. Self.Identifier .. "]")
 
-    task.defer(function()
-        if not Pending[Self.Identifier] then
-            return
-        end
+    local Timeout = type(Duration) == "number" and math.max(5, Duration + 5) or 5
 
-        for _, Object in Root:GetDescendants() do
-            Resolve(Object)
+    task.delay(Timeout, function()
+        if Pending[Self.Identifier] then
+            Pending[Self.Identifier] = nil
 
-            if not Pending[Self.Identifier] then
-                return
+            if Self.Completed then
+                print(Self.Text)
             end
         end
-    end)
 
-    task.delay(5, function()
-        Pending[Self.Identifier] = nil
         Disconnect()
     end)
 
@@ -238,7 +274,7 @@ function Console.Progress(Args)
 
     Self:SetProgress(0)
 
-    Register(Self)
+    Register(Self, Duration)
 
     if type(Duration) == "number" and Duration > 0 then
         local Driver = Instance.new("NumberValue")
