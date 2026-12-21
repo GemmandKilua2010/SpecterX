@@ -238,6 +238,20 @@ StopSharedFlight(Genv[Hub:GetGame()])
 
 Genv.State.Loading = true
 
+local Console = Hub:LoadRequire("Games/Universal/Scripts/Console.lua")
+if type(Console) == "table" and type(Console.Progress) == "function" then
+    Console.Progress({
+        "Initializing",
+        Duration = 6,
+        Size = 20,
+        Finish = {
+            Text = "Successfully loaded!",
+            Color = Color3.fromRGB(100, 255, 100)
+        }
+    })
+end
+
+
 --// Require
 
 local Load = function(...)
